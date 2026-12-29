@@ -1,12 +1,15 @@
 /* ==========================================================================
-   LINKUP — Military Community Progressive Web App
+   RallyPoint — Military Community Progressive Web App
    Clean White / Sharp Gold Light-Mode Tactical Interface
+   Owner Vault (Triple-Tap Gold Dot -> 2112 -> Face -> Voice -> Private Admin Dispatch)
+   Admin Vault (TL -> TR -> BL -> BR -> Middle -> 1305 -> Admin Scan -> Signature)
    ========================================================================== */
 
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'linkup_pwa_state_v1';
+  const STORAGE_KEY = 'rallypoint_pwa_state_v2';
+  const ADMIN_PASSCODE = '1305';
 
   const ACCENT_PRESETS = {
     classic:   { p500: '#c59b27', p600: '#a27c14', p700: '#7f5f0c', p100: '#fbf6e6', p200: '#ebd89d' },
@@ -252,7 +255,7 @@
       { author: 'PO1 Elena Reyes', branch: 'Navy', time: '5h ago', body: 'NAS JRB Fort Worth Commissary Click2Go slots are wide open for tomorrow morning.' }
     ],
     CA: [
-      { author: 'Cpl Nate Alvarez', branch: 'Marines', time: '3h ago', body: 'Oceanside / Camp Pendleton linkup this Friday — DM for location.' }
+      { author: 'Cpl Nate Alvarez', branch: 'Marines', time: '3h ago', body: 'Oceanside / Camp Pendleton rally this Friday — DM for location.' }
     ],
     NC: [
       { author: 'SFC Jordan Hale', branch: 'Army', time: '4h ago', body: 'Fort Liberty transitioning vets networking mixer at 1730.' }
@@ -262,7 +265,7 @@
   function createDefaultState() {
     return {
       branding: {
-        title: 'LINKUP',
+        title: 'RallyPoint',
         subtitle: 'DFW MILITARY COMMUNITY · 50-STATE NETWORK',
         announcement: '',
         accent: 'classic',
@@ -271,7 +274,7 @@
       shutdown: {
         active: false,
         headline: 'System Temporarily Offline',
-        message: 'LINKUP community services have been placed in secure standby by Command Operations. Normal access will resume shortly.'
+        message: 'RallyPoint community services have been placed in secure standby by Command Operations. Normal access will resume shortly.'
       },
       nav: JSON.parse(JSON.stringify(DEFAULT_NAV)),
       locations: JSON.parse(JSON.stringify(DEFAULT_LOCATIONS)),
@@ -279,9 +282,23 @@
       customButtons: JSON.parse(JSON.stringify(DEFAULT_CUSTOM_BUTTONS)),
       threads: JSON.parse(JSON.stringify(DEFAULT_THREADS)),
       statePosts: JSON.parse(JSON.stringify(DEFAULT_STATE_POSTS)),
-      aiLogs: [
-        { time: formatNow(), text: 'AI Command Engine standing by. Ready for live app mutations.' }
-      ]
+      // Private Owner-to-Admin Messaging & Change Request Queue
+      adminDispatch: [
+        {
+          id: 'disp-welcome',
+          from: 'Admin',
+          kind: 'reply',
+          summary: 'Private Owner ↔ Admin channel ready. Send any site edits, new locations, or notes here and I will publish them live to RallyPoint.',
+          payload: null,
+          status: 'reply',
+          time: formatNow()
+        }
+      ],
+      // Admin Signature Authentication Storage (first-time setup + verification)
+      adminAuth: {
+        signatureDataUrl: null,
+        signatureProfile: null
+      }
     };
   }
 
@@ -302,7 +319,8 @@
         threads: Array.isArray(parsed.threads) && parsed.threads.length ? parsed.threads : base.threads,
         statePosts: parsed.statePosts || base.statePosts,
         checkedInIds: Array.isArray(parsed.checkedInIds) ? parsed.checkedInIds : [],
-        aiLogs: Array.isArray(parsed.aiLogs) ? parsed.aiLogs : base.aiLogs
+        adminDispatch: Array.isArray(parsed.adminDispatch) && parsed.adminDispatch.length ? parsed.adminDispatch : base.adminDispatch,
+        adminAuth: { ...base.adminAuth, ...(parsed.adminAuth || {}) }
       };
     } catch {
       return createDefaultState();
@@ -315,11 +333,11 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
-      // Ignore storage quota errors in private browsing
+      // Ignore storage quota errors
     }
   }
 
-  // Runtime UI state (non-persisted)
+  // Runtime UI state
   const ui = {
     activeTab: state.nav.find((n) => n.visible)?.id || 'dfw',
     locSearch: '',
@@ -334,7 +352,6 @@
       peerInitials: 'HQ',
       muted: false,
       camOff: false,
-      speakerOn: true,
       liveStream: null,
       seconds: 0,
       timerId: null
@@ -345,7 +362,17 @@
       pin: '',
       timers: []
     },
-    ownerTab: 'nav'
+    ownerTab: 'dispatch',
+    ownerDraftNav: JSON.parse(JSON.stringify(state.nav)),
+    ownerDraftAccent: state.branding.accent,
+    adminVault: {
+      open: false,
+      stage: 'passcode',
+      pin: '',
+      reregisterMode: false,
+      timers: []
+    },
+    adminTab: 'inbox'
   };
 
   /* ========================================================================
@@ -361,8 +388,7 @@
   }
 
   function formatNow() {
-    const d = new Date();
-    return d.toTimeString().slice(0, 5);
+    return new Date().toTimeString().slice(0, 5);
   }
 
   function formatDuration(sec) {
@@ -381,7 +407,7 @@
       el.style.opacity = '0';
       el.style.transition = 'opacity 0.25s ease';
       setTimeout(() => el.remove(), 260);
-    }, 2800);
+    }, 3000);
   }
 
   function navIconSvg(id) {
@@ -419,7 +445,6 @@
     document.getElementById('shutdown-brand-title').textContent = state.branding.title;
     document.getElementById('brand-subtitle').textContent = state.branding.subtitle;
 
-    // Announcement banner
     const banner = document.getElementById('announcement-banner');
     const annText = document.getElementById('announcement-text');
     if (state.branding.announcement && state.branding.announcement.trim()) {
@@ -429,20 +454,13 @@
       banner.classList.add('hidden');
     }
 
-    // Custom quick-action buttons
     renderCustomButtonsBar();
 
-    // Emergency shutdown screen
     const shutdownEl = document.getElementById('shutdown-screen');
     document.getElementById('shutdown-headline').textContent = state.shutdown.headline;
     document.getElementById('shutdown-message').textContent = state.shutdown.message;
     document.getElementById('shutdown-timestamp').textContent = `${new Date().toISOString().slice(11, 16)} UTC`;
-
-    if (state.shutdown.active) {
-      shutdownEl.classList.remove('hidden');
-    } else {
-      shutdownEl.classList.add('hidden');
-    }
+    shutdownEl.classList.toggle('hidden', !state.shutdown.active);
   }
 
   function renderCustomButtonsBar() {
@@ -470,11 +488,8 @@
           window.open(href, '_blank', 'noopener,noreferrer');
         } else if (item.type === 'tab') {
           const target = item.value.toLowerCase().trim();
-          if (state.nav.some((n) => n.id === target)) {
-            switchTab(target);
-          } else {
-            showToast(`Tab "${item.value}" not found.`);
-          }
+          if (state.nav.some((n) => n.id === target)) switchTab(target);
+          else showToast(`Tab "${item.value}" not found.`);
         } else {
           showToast(item.value);
         }
@@ -528,29 +543,19 @@
   }
 
   /* ========================================================================
-     VIEW RENDERING
+     COMMUNITY VIEWS (DFW, STATES, MESSAGES, VIDEO)
      ======================================================================== */
   function renderMainView() {
     const main = document.getElementById('app-main');
     switch (ui.activeTab) {
-      case 'dfw':
-        renderDFWView(main);
-        break;
-      case 'states':
-        renderStatesView(main);
-        break;
-      case 'messages':
-        renderMessagesView(main);
-        break;
-      case 'video':
-        renderVideoView(main);
-        break;
-      default:
-        renderDFWView(main);
+      case 'dfw': renderDFWView(main); break;
+      case 'states': renderStatesView(main); break;
+      case 'messages': renderMessagesView(main); break;
+      case 'video': renderVideoView(main); break;
+      default: renderDFWView(main);
     }
   }
 
-  /* ---------- VIEW 1: DFW LOCATIONS HUB ---------- */
   function renderDFWView(container) {
     const categories = ['All', 'VFW', 'USO', 'Commissary', 'PX'];
     const extraCats = [...new Set(state.locations.map((l) => l.category))].filter((c) => !categories.includes(c));
@@ -601,29 +606,23 @@
           </svg>
           <input type="search" id="loc-search-input" class="search-input" placeholder="Search VFW, USO, NAS JRB, Arlington…" value="${escapeHtml(ui.locSearch)}">
         </div>
-        <div class="filter-pills" id="loc-category-pills">
+        <div class="filter-pills">
           ${allCats
-            .map(
-              (c) => `<button type="button" class="pill-btn ${ui.locCategory === c ? 'active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c === 'PX' ? 'PX / Exchange' : c)}</button>`
-            )
+            .map((c) => `<button type="button" class="pill-btn ${ui.locCategory === c ? 'active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c === 'PX' ? 'PX / Exchange' : c)}</button>`)
             .join('')}
         </div>
       </div>
 
-      <div class="cards-grid" id="dfw-cards-grid">
+      <div class="cards-grid">
         ${
           filtered.length
             ? filtered
                 .map((loc) => {
                   const isChecked = state.checkedInIds.includes(loc.id);
                   const catClass =
-                    loc.category === 'USO'
-                      ? 'cat-uso'
-                      : loc.category === 'Commissary'
-                      ? 'cat-commissary'
-                      : loc.category === 'PX'
-                      ? 'cat-px'
-                      : '';
+                    loc.category === 'USO' ? 'cat-uso'
+                      : loc.category === 'Commissary' ? 'cat-commissary'
+                      : loc.category === 'PX' ? 'cat-px' : '';
                   const mapUrl = `https://maps.apple.com/?q=${encodeURIComponent(loc.address)}`;
                   return `
                   <article class="card">
@@ -710,14 +709,11 @@
         <div><strong>Active Members:</strong> ${loc.checkins || 0} checked in</div>
       </div>
       <p style="margin:0 0 16px;font-size:0.88rem;color:var(--ink-secondary);">${escapeHtml(loc.notes || 'Verified military community hub.')}</p>
-      <div style="display:flex;gap:8px;">
-        <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="btn-gold-solid full-width" style="text-decoration:none;">Open in Maps</a>
-      </div>
+      <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="btn-gold-solid full-width" style="text-decoration:none;">Open in Maps</a>
     `;
     document.getElementById('detail-modal').classList.remove('hidden');
   }
 
-  /* ---------- VIEW 2: STATE-BY-STATE NETWORKING ---------- */
   function renderStatesView(container) {
     if (ui.selectedStateCode) {
       renderStateChapterDetail(container, ui.selectedStateCode);
@@ -763,9 +759,7 @@
         </div>
         <div class="filter-pills">
           ${regions
-            .map(
-              (r) => `<button type="button" class="pill-btn ${ui.stateRegion === r ? 'active' : ''}" data-region="${r}">${r}</button>`
-            )
+            .map((r) => `<button type="button" class="pill-btn ${ui.stateRegion === r ? 'active' : ''}" data-region="${r}">${r}</button>`)
             .join('')}
         </div>
       </div>
@@ -825,7 +819,7 @@
         author: 'Chapter Coordinator',
         branch: 'All Branches',
         time: 'Pinned',
-        body: `Welcome to the ${st.name} LINKUP network (${st.base}). Drop a check-in below to link up with local members.`
+        body: `Welcome to the ${st.name} RallyPoint network (${st.base}). Drop a check-in below to connect with local members.`
       }
     ];
 
@@ -882,7 +876,7 @@
             <button type="submit" class="btn-gold-solid">Post to ${st.code} Board</button>
           </form>
 
-          <div id="state-posts-list">
+          <div>
             ${posts
               .map(
                 (p) => `
@@ -919,19 +913,14 @@
     });
 
     container.querySelectorAll('[data-dm-member]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        openOrCreateThread(btn.dataset.dmMember, btn.dataset.dmSub, btn.dataset.dmInit);
-      });
+      btn.addEventListener('click', () => openOrCreateThread(btn.dataset.dmMember, btn.dataset.dmSub, btn.dataset.dmInit));
     });
 
     container.querySelectorAll('[data-call-member]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        startVideoCall(btn.dataset.callMember, btn.dataset.callInit);
-      });
+      btn.addEventListener('click', () => startVideoCall(btn.dataset.callMember, btn.dataset.callInit));
     });
   }
 
-  /* ---------- VIEW 3: MESSAGING ---------- */
   function openOrCreateThread(name, subtitle, initials) {
     let existing = state.threads.find((t) => t.name === name);
     if (!existing) {
@@ -942,7 +931,7 @@
         initials,
         unread: 0,
         messages: [
-          { from: name, incoming: true, text: `Hey! Connected via LINKUP network. Good to link up.`, time: formatNow() }
+          { from: name, incoming: true, text: 'Hey! Connected via RallyPoint network. Good to link up.', time: formatNow() }
         ]
       };
       state.threads.unshift(existing);
@@ -975,7 +964,7 @@
             <h3>Channels &amp; Direct</h3>
             <span class="mono-meta">${state.threads.length} ACTIVE</span>
           </div>
-          <div id="threads-list">
+          <div>
             ${state.threads
               .map((t) => {
                 const last = t.messages[t.messages.length - 1];
@@ -1072,12 +1061,11 @@
     saveState();
     renderMainView();
 
-    // Realistic peer acknowledgement
     const replyTargetId = thread.id;
     const replies = [
       'Roger that — see you there!',
       'Solid copy. Appreciate the update.',
-      'Standing by on LINKUP. Let me know when you roll in.',
+      'Standing by on RallyPoint. Let me know when you roll in.',
       'Received! Passing this along to the DFW crew.'
     ];
     setTimeout(() => {
@@ -1094,7 +1082,6 @@
     }, 1100);
   }
 
-  /* ---------- VIEW 4: TACTICAL VIDEO CALLING ---------- */
   function startVideoCall(peerName, peerInitials) {
     ui.video.peerName = peerName || 'DFW Command Briefing Room';
     ui.video.peerInitials = peerInitials || 'HQ';
@@ -1248,14 +1235,12 @@
   }
 
   /* ========================================================================
-     SECRET OWNER VAULT — TRIPLE-TAP GOLD DOT TRIGGER
-     (Active on BOTH main header AND Emergency Shutdown screen!)
+     SECRET OWNER VAULT — TRIPLE-TAP GOLD DOT -> 2112 -> FACE -> VOICE -> WELCOME JOSEPH
      ======================================================================== */
   function attachTripleTapVaultTrigger(elementId) {
     const el = document.getElementById(elementId);
     if (!el) return;
     let tapTimes = [];
-
     el.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1300,8 +1285,7 @@
   }
 
   function updatePinDisplay(isError = false) {
-    const dots = document.querySelectorAll('#pin-dots .pin-dot');
-    dots.forEach((dot, idx) => {
+    document.querySelectorAll('#pin-dots .pin-dot').forEach((dot, idx) => {
       dot.classList.toggle('filled', idx < ui.vault.pin.length);
       dot.classList.toggle('error', isError);
     });
@@ -1312,16 +1296,8 @@
     const errEl = document.getElementById('pin-error-msg');
     errEl.textContent = '';
 
-    if (key === 'clear') {
-      ui.vault.pin = '';
-      updatePinDisplay();
-      return;
-    }
-    if (key === 'back') {
-      ui.vault.pin = ui.vault.pin.slice(0, -1);
-      updatePinDisplay();
-      return;
-    }
+    if (key === 'clear') { ui.vault.pin = ''; updatePinDisplay(); return; }
+    if (key === 'back') { ui.vault.pin = ui.vault.pin.slice(0, -1); updatePinDisplay(); return; }
     if (!/^\d$/.test(key) || ui.vault.pin.length >= 4) return;
 
     ui.vault.pin += key;
@@ -1338,20 +1314,13 @@
         dotsWrap.classList.remove('shake');
         void dotsWrap.offsetWidth;
         dotsWrap.classList.add('shake');
-        ui.vault.timers.push(
-          setTimeout(() => {
-            ui.vault.pin = '';
-            updatePinDisplay(false);
-          }, 520)
-        );
+        ui.vault.timers.push(setTimeout(() => { ui.vault.pin = ''; updatePinDisplay(false); }, 520));
       }
     }
   }
 
-  /* Stage 2: Smooth Face Scan -> Green Checkmark + "We're done!" -> Auto-Advance */
   function runSmoothFaceScan() {
     showVaultStage('face');
-
     const ring = document.getElementById('face-ring-fill');
     const mesh = document.getElementById('face-mesh');
     const checkOverlay = document.getElementById('face-check-overlay');
@@ -1371,23 +1340,18 @@
 
     let progress = 0;
     const stepMs = 45;
-    const totalMs = 1750;
+    const totalMs = 1650;
     const increment = 100 / (totalMs / stepMs);
 
     function tick() {
       if (!ui.vault.open || ui.vault.stage !== 'face') return;
       progress = Math.min(100, progress + increment);
-      const offset = circumference - (circumference * progress) / 100;
-      ring.style.strokeDashoffset = String(offset);
-
-      if (progress >= 45 && progress < 95) {
-        statusLabel.textContent = 'Matching Owner biometric signature…';
-      }
+      ring.style.strokeDashoffset = String(circumference - (circumference * progress) / 100);
+      if (progress >= 45 && progress < 95) statusLabel.textContent = 'Matching Owner biometric signature…';
 
       if (progress < 100) {
         ui.vault.timers.push(setTimeout(tick, stepMs));
       } else {
-        // Smooth transition into Green Checkmark + "We're done!"
         ring.classList.add('done');
         mesh.classList.add('hidden');
         checkOverlay.classList.remove('hidden');
@@ -1395,16 +1359,12 @@
         subEl.textContent = 'Biometric match confirmed';
         statusLabel.textContent = "We're done!";
         statusLabel.classList.add('done-green');
-
-        // Auto-advance smoothly to Voice Verification
-        ui.vault.timers.push(setTimeout(() => runVoiceVerificationStage(), 1150));
+        ui.vault.timers.push(setTimeout(() => runVoiceVerificationStage(), 1100));
       }
     }
-
     ui.vault.timers.push(setTimeout(tick, 120));
   }
 
-  /* Stage 3: Voice Verification -> Stage 4: "Welcome back, Joseph" */
   function runVoiceVerificationStage() {
     showVaultStage('voice');
     const viz = document.getElementById('voice-visualizer');
@@ -1422,12 +1382,11 @@
       btn.disabled = true;
       viz.classList.add('verified');
       statusText.textContent = 'Voiceprint verified — Joseph confirmed.';
-      ui.vault.timers.push(setTimeout(() => runWelcomeJosephStage(), 750));
+      ui.vault.timers.push(setTimeout(() => runWelcomeJosephStage(), 700));
     }
 
     btn.onclick = () => finishVoice();
 
-    // Optional live SpeechRecognition assist if supported, plus smooth hands-free fallback
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRec) {
       try {
@@ -1435,16 +1394,11 @@
         rec.lang = 'en-US';
         rec.interimResults = true;
         rec.maxAlternatives = 1;
-        rec.onresult = () => {
-          rec.stop();
-          finishVoice();
-        };
+        rec.onresult = () => { rec.stop(); finishVoice(); };
         rec.onerror = () => {};
         rec.start();
         ui.vault.timers.push(setTimeout(() => { try { rec.stop(); } catch {} }, 3200));
-      } catch {
-        // Ignore if permissions unavailable
-      }
+      } catch {}
     }
   }
 
@@ -1454,14 +1408,31 @@
       setTimeout(() => {
         closeOwnerVault();
         openOwnerCommandPanel();
-      }, 1350)
+      }, 1300)
     );
   }
 
   /* ========================================================================
-     LIVE NO-CODE OWNER COMMAND PANEL
+     OWNER PANEL — PRIVATE ADMIN DISPATCH (SENDS REQUESTS TO ADMIN)
      ======================================================================== */
+  function queueOwnerRequestToAdmin(kind, summary, payload = null) {
+    state.adminDispatch.unshift({
+      id: 'disp-' + Date.now() + '-' + Math.floor(Math.random() * 999),
+      from: 'Joseph (Owner)',
+      kind,
+      summary,
+      payload,
+      status: 'pending',
+      time: formatNow()
+    });
+    saveState();
+    renderOwnerPanel();
+    showToast('Sent privately to Admin Inbox.');
+  }
+
   function openOwnerCommandPanel() {
+    ui.ownerDraftNav = JSON.parse(JSON.stringify(state.nav));
+    ui.ownerDraftAccent = state.branding.accent;
     renderOwnerPanel();
     document.getElementById('owner-panel-modal').classList.remove('hidden');
   }
@@ -1471,7 +1442,6 @@
   }
 
   function renderOwnerPanel() {
-    // Active tab highlight
     document.querySelectorAll('.owner-tab').forEach((t) => {
       t.classList.toggle('active', t.dataset.otab === ui.ownerTab);
     });
@@ -1479,108 +1449,67 @@
       sec.classList.toggle('hidden', sec.dataset.osection !== ui.ownerTab);
     });
 
-    // AI Command Log
-    const logEl = document.getElementById('ai-command-log');
-    logEl.innerHTML = state.aiLogs
-      .slice(0, 4)
-      .map((l) => `<div class="ai-log-entry"><strong>[${escapeHtml(l.time)}]</strong> ${escapeHtml(l.text)}</div>`)
+    // Private Owner <-> Admin feed
+    const feed = document.getElementById('owner-admin-feed');
+    feed.innerHTML = state.adminDispatch
+      .map((item) => {
+        const isFromAdmin = item.from === 'Admin';
+        const statusCls = item.status === 'applied' ? 'applied' : item.status === 'reply' ? 'reply' : 'pending';
+        const statusLabel = item.status === 'applied' ? 'APPLIED BY ADMIN' : item.status === 'reply' ? 'ADMIN MSG' : 'SENT TO ADMIN';
+        return `
+          <div class="dispatch-card ${isFromAdmin ? 'from-admin' : ''}">
+            <div class="dispatch-card-top">
+              <span class="dispatch-sender">${escapeHtml(item.from)}</span>
+              <span class="dispatch-status ${statusCls}">${statusLabel}</span>
+            </div>
+            <p class="dispatch-body">${escapeHtml(item.summary)}</p>
+            <div class="dispatch-meta-line">${escapeHtml(item.kind.toUpperCase())} · ${escapeHtml(item.time)}</div>
+          </div>`;
+      })
       .join('');
 
-    // Drag-and-Drop Nav Order List
-    renderNavOrderList();
+    // Draft Nav Reorder List (does not mutate live nav until Admin applies it!)
+    renderOwnerDraftNavList();
 
-    // Live Branding inputs
+    // Branding request defaults
     document.getElementById('brand-input-title').value = state.branding.title;
     document.getElementById('brand-input-subtitle').value = state.branding.subtitle;
     document.getElementById('brand-input-announcement').value = state.branding.announcement || '';
-    document.getElementById('brand-input-passcode').value = state.branding.passcode || '2112';
-
     document.querySelectorAll('#accent-swatches .swatch-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.accent === state.branding.accent);
+      btn.classList.toggle('active', btn.dataset.accent === ui.ownerDraftAccent);
     });
 
-    // Custom Buttons list
-    const btnsList = document.getElementById('owner-buttons-list');
-    btnsList.innerHTML = state.customButtons.length
-      ? state.customButtons
-          .map(
-            (b) => `
-          <li class="managed-item">
-            <div>
-              <strong>${escapeHtml(b.label)}</strong>
-              <small>${escapeHtml(b.type.toUpperCase())}: ${escapeHtml(b.value)}</small>
-            </div>
-            <button type="button" class="delete-chip-btn" data-del-btn="${escapeHtml(b.id)}">Remove</button>
-          </li>`
-          )
-          .join('')
-      : `<li class="managed-item"><small>No custom buttons yet.</small></li>`;
-
-    btnsList.querySelectorAll('[data-del-btn]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.customButtons = state.customButtons.filter((b) => b.id !== btn.dataset.delBtn);
-        saveState();
-        applyBrandingAndState();
-        renderOwnerPanel();
-      });
-    });
-
-    // Custom & DFW Locations list
-    const locsList = document.getElementById('owner-locations-list');
-    locsList.innerHTML = state.locations
-      .map(
-        (l) => `
-        <li class="managed-item">
-          <div>
-            <strong>${escapeHtml(l.name)}</strong>
-            <small>${escapeHtml(l.category)} · ${escapeHtml(l.address)}</small>
-          </div>
-          <button type="button" class="delete-chip-btn" data-del-loc="${escapeHtml(l.id)}">Remove</button>
-        </li>`
-      )
-      .join('');
-
-    locsList.querySelectorAll('[data-del-loc]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.locations = state.locations.filter((l) => l.id !== btn.dataset.delLoc);
-        saveState();
-        renderMainView();
-        renderOwnerPanel();
-      });
-    });
-
-    // Shutdown Controls
+    // Shutdown request inputs
     document.getElementById('shutdown-input-headline').value = state.shutdown.headline;
     document.getElementById('shutdown-input-message').value = state.shutdown.message;
     const pill = document.getElementById('owner-shutdown-state-pill');
-    const toggleBtn = document.getElementById('toggle-shutdown-btn');
+    const reqBtn = document.getElementById('request-shutdown-btn');
     if (state.shutdown.active) {
       pill.textContent = 'LOCKED DOWN';
       pill.classList.add('offline');
-      toggleBtn.textContent = 'Restore System Online';
-      toggleBtn.classList.add('restore-mode');
+      reqBtn.textContent = 'Send Restore-Online Request to Admin';
+      reqBtn.classList.add('restore-mode');
     } else {
       pill.textContent = 'ONLINE';
       pill.classList.remove('offline');
-      toggleBtn.textContent = 'Engage Emergency Shutdown';
-      toggleBtn.classList.remove('restore-mode');
+      reqBtn.textContent = 'Send Emergency Shutdown Request to Admin';
+      reqBtn.classList.remove('restore-mode');
     }
   }
 
-  /* Drag-and-Drop + Mobile Arrow Reordering for Nav */
-  let draggedNavIndex = null;
+  let draggedOwnerNavIdx = null;
 
-  function renderNavOrderList() {
+  function renderOwnerDraftNavList() {
     const list = document.getElementById('nav-order-list');
-    list.innerHTML = state.nav
+    list.innerHTML = ui.ownerDraftNav
       .map(
         (item, idx) => `
-        <li class="nav-order-item" draggable="true" data-nav-idx="${idx}">
+        <li class="nav-order-item" draggable="true" data-onav-idx="${idx}">
           <span class="drag-grip" title="Drag to reorder">⋮⋮</span>
-          <input type="text" class="nav-label-edit" data-nav-label="${item.id}" value="${escapeHtml(item.label)}" aria-label="Tab label for ${item.id}">
+          <input type="text" class="nav-label-edit" data-onav-label="${item.id}" value="${escapeHtml(item.label)}" aria-label="Draft tab label">
           <div class="order-move-btns">
-            <button type="button" class="icon-mini-btn" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
-            <button type="button" class="icon-mini-btn" data-move-down="${idx}" ${idx === state.nav.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+            <button type="button" class="icon-mini-btn" data-omove-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="icon-mini-btn" data-omove-down="${idx}" ${idx === ui.ownerDraftNav.length - 1 ? 'disabled' : ''}>↓</button>
           </div>
         </li>`
       )
@@ -1588,7 +1517,7 @@
 
     list.querySelectorAll('.nav-order-item').forEach((li) => {
       li.addEventListener('dragstart', (e) => {
-        draggedNavIndex = Number(li.dataset.navIdx);
+        draggedOwnerNavIdx = Number(li.dataset.onavIdx);
         li.classList.add('dragging');
         e.dataTransfer.effectAllowed = 'move';
       });
@@ -1596,50 +1525,700 @@
         li.classList.remove('dragging');
         list.querySelectorAll('.nav-order-item').forEach((el) => el.classList.remove('drag-over'));
       });
-      li.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        li.classList.add('drag-over');
-      });
+      li.addEventListener('dragover', (e) => { e.preventDefault(); li.classList.add('drag-over'); });
       li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
       li.addEventListener('drop', (e) => {
         e.preventDefault();
-        const targetIdx = Number(li.dataset.navIdx);
-        if (draggedNavIndex === null || draggedNavIndex === targetIdx) return;
-        const [moved] = state.nav.splice(draggedNavIndex, 1);
-        state.nav.splice(targetIdx, 0, moved);
-        draggedNavIndex = null;
-        saveState();
-        renderNavigation();
-        renderNavOrderList();
-        showToast('Navigation order updated live.');
+        const targetIdx = Number(li.dataset.onavIdx);
+        if (draggedOwnerNavIdx === null || draggedOwnerNavIdx === targetIdx) return;
+        const [moved] = ui.ownerDraftNav.splice(draggedOwnerNavIdx, 1);
+        ui.ownerDraftNav.splice(targetIdx, 0, moved);
+        draggedOwnerNavIdx = null;
+        renderOwnerDraftNavList();
       });
     });
 
-    list.querySelectorAll('[data-move-up]').forEach((btn) => {
+    list.querySelectorAll('[data-omove-up]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.moveUp);
+        const idx = Number(btn.dataset.omoveUp);
+        if (idx <= 0) return;
+        [ui.ownerDraftNav[idx - 1], ui.ownerDraftNav[idx]] = [ui.ownerDraftNav[idx], ui.ownerDraftNav[idx - 1]];
+        renderOwnerDraftNavList();
+      });
+    });
+
+    list.querySelectorAll('[data-omove-down]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.omoveDown);
+        if (idx >= ui.ownerDraftNav.length - 1) return;
+        [ui.ownerDraftNav[idx + 1], ui.ownerDraftNav[idx]] = [ui.ownerDraftNav[idx], ui.ownerDraftNav[idx + 1]];
+        renderOwnerDraftNavList();
+      });
+    });
+
+    list.querySelectorAll('[data-onav-label]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const target = ui.ownerDraftNav.find((n) => n.id === inp.dataset.onavLabel);
+        if (target && inp.value.trim()) target.label = inp.value.trim();
+      });
+    });
+  }
+
+  function handleOwnerAiRequest(rawCmd) {
+    const cmd = rawCmd.trim();
+    if (!cmd) return;
+    const lower = cmd.toLowerCase();
+
+    // Parse common structured commands into an actionable Admin payload
+    const renameMatch = cmd.match(/(?:rename|set title|change name)\s+(?:app\s+)?(?:to\s+)?["']?([^"']+)["']?/i);
+    if (renameMatch && renameMatch[1]) {
+      const title = renameMatch[1].trim().slice(0, 28);
+      queueOwnerRequestToAdmin('branding', `AI Request: Rename live app title to "${title}"`, { title });
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
+      return;
+    }
+
+    const annMatch = cmd.match(/(?:announce|briefing|banner|broadcast)\s+(.+)/i);
+    if (annMatch && annMatch[1]) {
+      const announcement = annMatch[1].trim();
+      queueOwnerRequestToAdmin('branding', `AI Request: Publish briefing banner "${announcement}"`, { announcement });
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
+      return;
+    }
+
+    const moveMatch = lower.match(/(?:move|put)\s+(dfw|dfw hub|states|messages|video)\s+(first|last|to top|to end)/i);
+    if (moveMatch) {
+      const tabKey = moveMatch[1].startsWith('dfw') ? 'dfw' : moveMatch[1];
+      const pos = moveMatch[2];
+      const draft = JSON.parse(JSON.stringify(state.nav));
+      const idx = draft.findIndex((n) => n.id === tabKey);
+      if (idx >= 0) {
+        const [item] = draft.splice(idx, 1);
+        if (pos === 'first' || pos === 'to top') draft.unshift(item);
+        else draft.push(item);
+        queueOwnerRequestToAdmin('nav', `AI Request: Move "${item.label}" ${pos} (${draft.map((n) => n.label).join(' → ')})`, { nav: draft });
+        ui.ownerTab = 'dispatch';
+        renderOwnerPanel();
+        return;
+      }
+    }
+
+    const btnMatch = cmd.match(/add\s+button\s+(.+)/i);
+    if (btnMatch && btnMatch[1]) {
+      const label = btnMatch[1].trim();
+      queueOwnerRequestToAdmin('button', `AI Request: Add custom header button "${label}"`, {
+        id: 'cbtn-' + Date.now(),
+        label,
+        type: 'toast',
+        value: `Quick Action: ${label}`
+      });
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
+      return;
+    }
+
+    const locMatch = cmd.match(/add\s+(vfw|uso|commissary|px|location)\s+(.+)/i);
+    if (locMatch) {
+      const rawCat = locMatch[1].toUpperCase();
+      const category = rawCat === 'LOCATION' ? 'Custom' : rawCat === 'COMMISSARY' ? 'Commissary' : rawCat;
+      const rest = locMatch[2].trim();
+      const inParts = rest.split(/\s+in\s+/i);
+      const name = rawCat === 'LOCATION' ? inParts[0] : `${category} ${inParts[0]}`.replace(new RegExp(`^${category}\\s+${category}\\b`, 'i'), category);
+      const address = inParts[1] ? `${inParts[1]}, TX` : 'Dallas–Fort Worth, TX';
+      queueOwnerRequestToAdmin('location', `AI Request: Add ${category} location "${name}" (${address})`, {
+        id: 'loc-' + Date.now(),
+        name,
+        category,
+        address,
+        hours: 'Daily 09:00–20:00',
+        phone: 'Directory listed',
+        distance: 'DFW',
+        checkins: 1,
+        notes: 'Requested by Owner Joseph and published by Admin.'
+      });
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
+      return;
+    }
+
+    // Any general note/instruction goes directly to Admin Inbox
+    queueOwnerRequestToAdmin('message', cmd, null);
+    ui.ownerTab = 'dispatch';
+    renderOwnerPanel();
+  }
+
+  /* ========================================================================
+     SECRET 5-POINT MECHANICAL ADMIN LOCK GESTURE
+     Exact Sequence: Top-Left -> Top-Right -> Bottom-Left -> Bottom-Right -> Middle
+     ======================================================================== */
+  function initMechanicalAdminLock() {
+    const SEQUENCE = ['TL', 'TR', 'BL', 'BR', 'CENTER'];
+    let step = 0;
+    let lastTapTime = 0;
+
+    function detectZone(x, y) {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const cornerW = Math.max(82, vw * 0.24);
+      const cornerH = Math.max(82, vh * 0.24);
+
+      if (x <= cornerW && y <= cornerH) return 'TL';
+      if (x >= vw - cornerW && y <= cornerH) return 'TR';
+      if (x <= cornerW && y >= vh - cornerH) return 'BL';
+      if (x >= vw - cornerW && y >= vh - cornerH) return 'BR';
+      if (x >= vw * 0.26 && x <= vw * 0.74 && y >= vh * 0.26 && y <= vh * 0.74) return 'CENTER';
+      return null;
+    }
+
+    function spawnMechanicalPulse(x, y) {
+      const p = document.createElement('div');
+      p.className = 'mech-pulse';
+      p.style.left = `${x}px`;
+      p.style.top = `${y}px`;
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 480);
+    }
+
+    function anyModalOpen() {
+      const modalIds = ['vault-modal', 'owner-panel-modal', 'admin-vault-modal', 'admin-console-modal', 'detail-modal', 'install-modal'];
+      return modalIds.some((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      });
+    }
+
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!e.isPrimary || anyModalOpen()) return;
+        const now = Date.now();
+        if (step > 0 && now - lastTapTime > 3200) step = 0;
+
+        const zone = detectZone(e.clientX, e.clientY);
+        if (!zone) {
+          step = 0;
+          return;
+        }
+
+        if (zone === SEQUENCE[step]) {
+          step += 1;
+          lastTapTime = now;
+          // Show subtle mechanical engagement pulse once step 2+ is hit so casual 1-corner taps stay invisible
+          if (step >= 2) spawnMechanicalPulse(e.clientX, e.clientY);
+
+          if (step === SEQUENCE.length) {
+            step = 0;
+            openAdminVault();
+          }
+        } else if (zone === 'TL') {
+          step = 1;
+          lastTapTime = now;
+        } else {
+          step = 0;
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  /* ========================================================================
+     SECRET ADMIN VAULT (1305 -> ADMIN SCAN -> SET / VERIFY SIGNATURE -> CONSOLE)
+     ======================================================================== */
+  function clearAdminVaultTimers() {
+    ui.adminVault.timers.forEach((id) => clearTimeout(id));
+    ui.adminVault.timers = [];
+  }
+
+  function showAdminVaultStage(stageName) {
+    ui.adminVault.stage = stageName;
+    ['passcode', 'scan', 'signature'].forEach((s) => {
+      const el = document.getElementById(`admin-stage-${s}`);
+      if (el) el.classList.toggle('hidden', s !== stageName);
+    });
+  }
+
+  function openAdminVault(reregisterOnly = false) {
+    clearAdminVaultTimers();
+    ui.adminVault.open = true;
+    ui.adminVault.pin = '';
+    ui.adminVault.reregisterMode = reregisterOnly;
+    updateAdminPinDisplay();
+    document.getElementById('admin-pin-error').textContent = '';
+
+    if (reregisterOnly) {
+      showAdminVaultStage('signature');
+      setupSignatureStage(true);
+    } else {
+      showAdminVaultStage('passcode');
+    }
+    document.getElementById('admin-vault-modal').classList.remove('hidden');
+  }
+
+  function closeAdminVault() {
+    clearAdminVaultTimers();
+    ui.adminVault.open = false;
+    ui.adminVault.pin = '';
+    ui.adminVault.reregisterMode = false;
+    document.getElementById('admin-vault-modal').classList.add('hidden');
+  }
+
+  function updateAdminPinDisplay(isError = false) {
+    document.querySelectorAll('#admin-pin-dots .pin-dot').forEach((dot, idx) => {
+      dot.classList.toggle('filled', idx < ui.adminVault.pin.length);
+      dot.classList.toggle('error', isError);
+    });
+  }
+
+  function handleAdminPinKey(key) {
+    if (!ui.adminVault.open || ui.adminVault.stage !== 'passcode') return;
+    const errEl = document.getElementById('admin-pin-error');
+    errEl.textContent = '';
+
+    if (key === 'clear') { ui.adminVault.pin = ''; updateAdminPinDisplay(); return; }
+    if (key === 'back') { ui.adminVault.pin = ui.adminVault.pin.slice(0, -1); updateAdminPinDisplay(); return; }
+    if (!/^\d$/.test(key) || ui.adminVault.pin.length >= 4) return;
+
+    ui.adminVault.pin += key;
+    updateAdminPinDisplay();
+
+    if (ui.adminVault.pin.length === 4) {
+      if (ui.adminVault.pin === ADMIN_PASSCODE) {
+        ui.adminVault.timers.push(setTimeout(() => runAdminDedicatedScan(), 220));
+      } else {
+        updateAdminPinDisplay(true);
+        errEl.textContent = 'Incorrect Admin code.';
+        const dotsWrap = document.getElementById('admin-pin-dots');
+        dotsWrap.classList.remove('shake');
+        void dotsWrap.offsetWidth;
+        dotsWrap.classList.add('shake');
+        ui.adminVault.timers.push(setTimeout(() => { ui.adminVault.pin = ''; updateAdminPinDisplay(false); }, 520));
+      }
+    }
+  }
+
+  /* Admin Stage 2: Dedicated Admin Retinal / Cryptographic Key Scan */
+  function runAdminDedicatedScan() {
+    showAdminVaultStage('scan');
+    const ring = document.getElementById('admin-ring-fill');
+    const core = document.getElementById('admin-scan-core');
+    const outer = document.getElementById('admin-orbit-outer');
+    const inner = document.getElementById('admin-orbit-inner');
+    const check = document.getElementById('admin-scan-check');
+    const status = document.getElementById('admin-scan-status');
+    const title = document.getElementById('admin-scan-title');
+    const sub = document.getElementById('admin-scan-sub');
+
+    const circumference = 440;
+    ring.classList.remove('done');
+    ring.style.strokeDashoffset = String(circumference);
+    core.classList.remove('hidden');
+    outer.classList.remove('hidden');
+    inner.classList.remove('hidden');
+    check.classList.add('hidden');
+    status.classList.remove('done-green');
+    status.textContent = 'Calibrating optical key…';
+    title.textContent = 'Admin Clearance Scan';
+    sub.textContent = 'Validating cryptographic identity signature';
+
+    let progress = 0;
+    const stepMs = 45;
+    const totalMs = 1550;
+    const increment = 100 / (totalMs / stepMs);
+
+    function tick() {
+      if (!ui.adminVault.open || ui.adminVault.stage !== 'scan') return;
+      progress = Math.min(100, progress + increment);
+      ring.style.strokeDashoffset = String(circumference - (circumference * progress) / 100);
+      if (progress >= 45 && progress < 95) status.textContent = 'Verifying Admin clearance hash…';
+
+      if (progress < 100) {
+        ui.adminVault.timers.push(setTimeout(tick, stepMs));
+      } else {
+        ring.classList.add('done');
+        core.classList.add('hidden');
+        outer.classList.add('hidden');
+        inner.classList.add('hidden');
+        check.classList.remove('hidden');
+        title.textContent = 'Admin Scan Verified';
+        sub.textContent = 'Proceeding to signature verification';
+        status.textContent = 'Clearance confirmed!';
+        status.classList.add('done-green');
+
+        ui.adminVault.timers.push(
+          setTimeout(() => {
+            showAdminVaultStage('signature');
+            setupSignatureStage(!state.adminAuth.signatureDataUrl);
+          }, 950)
+        );
+      }
+    }
+    ui.adminVault.timers.push(setTimeout(tick, 110));
+  }
+
+  /* Admin Stage 3: Handwritten Signature Pad (First-Time Set + Subsequent Verify) */
+  const sigPad = {
+    initialized: false,
+    drawing: false,
+    strokes: [],
+    currentStroke: [],
+    canvas: null,
+    ctx: null
+  };
+
+  function initSignatureCanvasOnce() {
+    if (sigPad.initialized) return;
+    sigPad.initialized = true;
+    const canvas = document.getElementById('admin-sig-canvas');
+    sigPad.canvas = canvas;
+    sigPad.ctx = canvas.getContext('2d');
+
+    function getCanvasPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      sigPad.drawing = true;
+      const pt = getCanvasPoint(e);
+      sigPad.currentStroke = [pt];
+      sigPad.strokes.push(sigPad.currentStroke);
+      sigPad.ctx.lineWidth = 2.8;
+      sigPad.ctx.lineCap = 'round';
+      sigPad.ctx.lineJoin = 'round';
+      sigPad.ctx.strokeStyle = '#14171d';
+      sigPad.ctx.beginPath();
+      sigPad.ctx.moveTo(pt.x, pt.y);
+      document.getElementById('sig-error-msg').textContent = '';
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!sigPad.drawing) return;
+      e.preventDefault();
+      const pt = getCanvasPoint(e);
+      sigPad.currentStroke.push(pt);
+      sigPad.ctx.lineTo(pt.x, pt.y);
+      sigPad.ctx.stroke();
+    });
+
+    const stopDrawing = () => {
+      sigPad.drawing = false;
+      sigPad.currentStroke = [];
+    };
+    canvas.addEventListener('pointerup', stopDrawing);
+    canvas.addEventListener('pointercancel', stopDrawing);
+  }
+
+  function clearSignaturePad() {
+    initSignatureCanvasOnce();
+    sigPad.strokes = [];
+    sigPad.currentStroke = [];
+    sigPad.ctx.clearRect(0, 0, sigPad.canvas.width, sigPad.canvas.height);
+    document.getElementById('sig-error-msg').textContent = '';
+  }
+
+  function computeSignatureProfile() {
+    let totalLength = 0;
+    let pointCount = 0;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+
+    for (const stroke of sigPad.strokes) {
+      for (let i = 0; i < stroke.length; i++) {
+        const p = stroke[i];
+        pointCount += 1;
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+        if (i > 0) {
+          const prev = stroke[i - 1];
+          totalLength += Math.hypot(p.x - prev.x, p.y - prev.y);
+        }
+      }
+    }
+
+    const width = Math.max(1, maxX - minX);
+    const height = Math.max(1, maxY - minY);
+    return {
+      strokeCount: sigPad.strokes.length,
+      pointCount,
+      totalLength: Math.round(totalLength),
+      width: Math.round(width),
+      height: Math.round(height),
+      aspectRatio: Number((width / height).toFixed(2))
+    };
+  }
+
+  function setupSignatureStage(isSetupMode) {
+    initSignatureCanvasOnce();
+    clearSignaturePad();
+
+    const kicker = document.getElementById('sig-kicker');
+    const title = document.getElementById('sig-title');
+    const sub = document.getElementById('sig-sub');
+    const submitBtn = document.getElementById('sig-submit-btn');
+
+    if (isSetupMode) {
+      kicker.textContent = 'FIRST-TIME ADMIN SIGNATURE SETUP';
+      title.textContent = 'Set Your Admin Signature';
+      sub.textContent = 'Sign inside the pad below. This signature will be required to unlock the Admin Private Console.';
+      submitBtn.textContent = 'Save & Set Admin Signature';
+    } else {
+      kicker.textContent = 'ADMIN BIOMETRIC · STEP 2 OF 2';
+      title.textContent = 'Verify Admin Signature';
+      sub.textContent = 'Draw your registered Admin signature to access private Owner messages.';
+      submitBtn.textContent = 'Verify Signature';
+    }
+
+    submitBtn.onclick = () => {
+      const errEl = document.getElementById('sig-error-msg');
+      const profile = computeSignatureProfile();
+
+      if (profile.strokeCount === 0 || profile.totalLength < 45) {
+        errEl.textContent = 'Please draw your full signature inside the box.';
+        return;
+      }
+
+      if (isSetupMode) {
+        state.adminAuth.signatureDataUrl = sigPad.canvas.toDataURL('image/png');
+        state.adminAuth.signatureProfile = profile;
+        saveState();
+        showToast('Admin signature saved!');
+        closeAdminVault();
+        openAdminConsole();
+        return;
+      }
+
+      // Verify drawn signature against saved signature geometry (human-friendly tolerance)
+      const saved = state.adminAuth.signatureProfile;
+      if (saved) {
+        const lenRatio = profile.totalLength / Math.max(1, saved.totalLength);
+        const widthRatio = profile.width / Math.max(1, saved.width);
+        const matches = lenRatio >= 0.35 && lenRatio <= 2.8 && widthRatio >= 0.35 && widthRatio <= 2.8;
+        if (!matches) {
+          errEl.textContent = 'Signature does not match registered Admin signature. Try again.';
+          return;
+        }
+      }
+
+      showToast('Admin signature verified.');
+      closeAdminVault();
+      openAdminConsole();
+    };
+  }
+
+  /* ========================================================================
+     ADMIN PRIVATE CONSOLE (READ JOSEPH'S MESSAGES & ACTUALLY APPLY CHANGES)
+     ======================================================================== */
+  function openAdminConsole() {
+    renderAdminConsole();
+    document.getElementById('admin-console-modal').classList.remove('hidden');
+  }
+
+  function closeAdminConsole() {
+    document.getElementById('admin-console-modal').classList.add('hidden');
+  }
+
+  function applyAdminDispatchItem(itemId) {
+    const item = state.adminDispatch.find((d) => d.id === itemId);
+    if (!item) return;
+
+    const p = item.payload || {};
+    if (item.kind === 'branding') {
+      if (p.title) state.branding.title = p.title;
+      if (p.subtitle !== undefined) state.branding.subtitle = p.subtitle;
+      if (p.announcement !== undefined) state.branding.announcement = p.announcement;
+      if (p.accent) state.branding.accent = p.accent;
+    } else if (item.kind === 'nav' && Array.isArray(p.nav)) {
+      state.nav = JSON.parse(JSON.stringify(p.nav));
+    } else if (item.kind === 'button' && p.label) {
+      state.customButtons.push({ ...p, id: p.id || 'cbtn-' + Date.now() });
+    } else if (item.kind === 'location' && p.name) {
+      state.locations.unshift({ ...p, id: p.id || 'loc-' + Date.now() });
+    } else if (item.kind === 'shutdown') {
+      if (p.headline) state.shutdown.headline = p.headline;
+      if (p.message) state.shutdown.message = p.message;
+      state.shutdown.active = Boolean(p.active);
+    }
+
+    item.status = 'applied';
+    saveState();
+    applyBrandingAndState();
+    renderNavigation();
+    renderMainView();
+    renderAdminConsole();
+    showToast('Change applied by Admin!');
+  }
+
+  function renderAdminConsole() {
+    document.querySelectorAll('.admin-tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.atab === ui.adminTab);
+    });
+    document.querySelectorAll('.admin-section').forEach((sec) => {
+      sec.classList.toggle('hidden', sec.dataset.asection !== ui.adminTab);
+    });
+
+    const pendingCount = state.adminDispatch.filter((d) => d.status === 'pending').length;
+    const badge = document.getElementById('admin-pending-badge');
+    badge.textContent = pendingCount > 0 ? String(pendingCount) : '0';
+
+    // Tab 1: Inbox
+    const inboxList = document.getElementById('admin-inbox-list');
+    inboxList.innerHTML = state.adminDispatch
+      .map((item) => {
+        const isFromAdmin = item.from === 'Admin';
+        const statusCls = item.status === 'applied' ? 'applied' : item.status === 'reply' ? 'reply' : 'pending';
+        const statusLabel = item.status === 'applied' ? 'APPLIED' : item.status === 'reply' ? 'YOUR REPLY' : 'PENDING';
+        const canApply = !isFromAdmin && item.status === 'pending' && item.payload;
+        const canMarkDone = !isFromAdmin && item.status === 'pending' && !item.payload;
+        return `
+          <div class="dispatch-card ${isFromAdmin ? 'from-admin' : ''}">
+            <div class="dispatch-card-top">
+              <span class="dispatch-sender">${escapeHtml(item.from)}</span>
+              <span class="dispatch-status ${statusCls}">${statusLabel}</span>
+            </div>
+            <p class="dispatch-body">${escapeHtml(item.summary)}</p>
+            <div class="dispatch-meta-line">${escapeHtml(item.kind.toUpperCase())} · ${escapeHtml(item.time)}</div>
+            ${
+              !isFromAdmin
+                ? `
+              <div class="dispatch-actions">
+                ${canApply ? `<button type="button" class="btn-gold-solid" style="padding:6px 12px;font-size:0.76rem;" data-apply-disp="${escapeHtml(item.id)}">Apply Change Live</button>` : ''}
+                ${canMarkDone ? `<button type="button" class="btn-gold-solid" style="padding:6px 12px;font-size:0.76rem;" data-apply-disp="${escapeHtml(item.id)}">Mark Completed</button>` : ''}
+                <button type="button" class="btn-outline" style="padding:6px 10px;font-size:0.74rem;" data-copy-disp="${escapeHtml(item.id)}">Copy Request</button>
+              </div>`
+                : ''
+            }
+          </div>`;
+      })
+      .join('');
+
+    inboxList.querySelectorAll('[data-apply-disp]').forEach((btn) => {
+      btn.addEventListener('click', () => applyAdminDispatchItem(btn.dataset.applyDisp));
+    });
+
+    inboxList.querySelectorAll('[data-copy-disp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = state.adminDispatch.find((d) => d.id === btn.dataset.copyDisp);
+        if (!item) return;
+        const text = `[RallyPoint Owner Request · ${item.time}] (${item.kind.toUpperCase()}) ${item.summary}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('Request copied to clipboard.'));
+        } else {
+          showToast(text);
+        }
+      });
+    });
+
+    // Tab 2: Direct Admin Live Site Controls
+    document.getElementById('admin-brand-title').value = state.branding.title;
+    document.getElementById('admin-brand-subtitle').value = state.branding.subtitle;
+    document.getElementById('admin-brand-announcement').value = state.branding.announcement || '';
+    document.querySelectorAll('#admin-accent-swatches .swatch-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.aaccent === state.branding.accent);
+    });
+    renderAdminNavOrderList();
+
+    const sPill = document.getElementById('admin-shutdown-pill');
+    const sBtn = document.getElementById('admin-toggle-shutdown-btn');
+    if (state.shutdown.active) {
+      sPill.textContent = 'LOCKED DOWN';
+      sPill.classList.add('offline');
+      sBtn.textContent = 'Restore RallyPoint Online';
+      sBtn.classList.add('restore-mode');
+    } else {
+      sPill.textContent = 'ONLINE';
+      sPill.classList.remove('offline');
+      sBtn.textContent = 'Engage Emergency Shutdown';
+      sBtn.classList.remove('restore-mode');
+    }
+
+    // Tab 3: Saved Signature Preview
+    const sigImg = document.getElementById('saved-sig-img');
+    if (state.adminAuth.signatureDataUrl) {
+      sigImg.src = state.adminAuth.signatureDataUrl;
+      sigImg.classList.remove('hidden');
+    } else {
+      sigImg.classList.add('hidden');
+    }
+  }
+
+  let draggedAdminNavIdx = null;
+
+  function renderAdminNavOrderList() {
+    const list = document.getElementById('admin-nav-order-list');
+    list.innerHTML = state.nav
+      .map(
+        (item, idx) => `
+        <li class="nav-order-item" draggable="true" data-anav-idx="${idx}">
+          <span class="drag-grip" title="Drag to reorder">⋮⋮</span>
+          <input type="text" class="nav-label-edit" data-anav-label="${item.id}" value="${escapeHtml(item.label)}">
+          <div class="order-move-btns">
+            <button type="button" class="icon-mini-btn" data-amove-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="icon-mini-btn" data-amove-down="${idx}" ${idx === state.nav.length - 1 ? 'disabled' : ''}>↓</button>
+          </div>
+        </li>`
+      )
+      .join('');
+
+    list.querySelectorAll('.nav-order-item').forEach((li) => {
+      li.addEventListener('dragstart', (e) => {
+        draggedAdminNavIdx = Number(li.dataset.anavIdx);
+        li.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      li.addEventListener('dragend', () => {
+        li.classList.remove('dragging');
+        list.querySelectorAll('.nav-order-item').forEach((el) => el.classList.remove('drag-over'));
+      });
+      li.addEventListener('dragover', (e) => { e.preventDefault(); li.classList.add('drag-over'); });
+      li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+      li.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const targetIdx = Number(li.dataset.anavIdx);
+        if (draggedAdminNavIdx === null || draggedAdminNavIdx === targetIdx) return;
+        const [moved] = state.nav.splice(draggedAdminNavIdx, 1);
+        state.nav.splice(targetIdx, 0, moved);
+        draggedAdminNavIdx = null;
+        saveState();
+        renderNavigation();
+        renderAdminNavOrderList();
+      });
+    });
+
+    list.querySelectorAll('[data-amove-up]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.amoveUp);
         if (idx <= 0) return;
         [state.nav[idx - 1], state.nav[idx]] = [state.nav[idx], state.nav[idx - 1]];
         saveState();
         renderNavigation();
-        renderNavOrderList();
+        renderAdminNavOrderList();
       });
     });
 
-    list.querySelectorAll('[data-move-down]').forEach((btn) => {
+    list.querySelectorAll('[data-amove-down]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.moveDown);
+        const idx = Number(btn.dataset.amoveDown);
         if (idx >= state.nav.length - 1) return;
         [state.nav[idx + 1], state.nav[idx]] = [state.nav[idx], state.nav[idx + 1]];
         saveState();
         renderNavigation();
-        renderNavOrderList();
+        renderAdminNavOrderList();
       });
     });
 
-    list.querySelectorAll('[data-nav-label]').forEach((inp) => {
+    list.querySelectorAll('[data-anav-label]').forEach((inp) => {
       inp.addEventListener('input', () => {
-        const target = state.nav.find((n) => n.id === inp.dataset.navLabel);
+        const target = state.nav.find((n) => n.id === inp.dataset.anavLabel);
         if (target && inp.value.trim()) {
           target.label = inp.value.trim();
           saveState();
@@ -1649,195 +2228,47 @@
     });
   }
 
-  /* Built-In AI Command Box Engine */
-  function logAi(text) {
-    state.aiLogs.unshift({ time: formatNow(), text });
-    if (state.aiLogs.length > 20) state.aiLogs.pop();
-  }
-
-  function executeAiCommand(rawCmd) {
-    const cmd = rawCmd.trim();
-    if (!cmd) return;
-    const lower = cmd.toLowerCase();
-
-    // 1. Rename / Rebrand App
-    const renameMatch = cmd.match(/(?:rename|set title|change name|brand)\s+(?:app\s+)?(?:to\s+)?["']?([^"']+)["']?/i);
-    if (renameMatch && renameMatch[1]) {
-      const nextTitle = renameMatch[1].trim().slice(0, 28);
-      state.branding.title = nextTitle;
-      logAi(`Updated live app title to "${nextTitle}".`);
-      saveState();
-      applyBrandingAndState();
-      renderOwnerPanel();
-      showToast(`App renamed to ${nextTitle}`);
-      return;
-    }
-
-    // 2. Subtitle / Tagline
-    const subMatch = cmd.match(/(?:set subtitle|set tagline|subtitle)\s+(?:to\s+)?(.+)/i);
-    if (subMatch && subMatch[1]) {
-      state.branding.subtitle = subMatch[1].trim().slice(0, 60);
-      logAi(`Updated subtitle to "${state.branding.subtitle}".`);
-      saveState();
-      applyBrandingAndState();
-      renderOwnerPanel();
-      return;
-    }
-
-    // 3. Announcement / Briefing Banner
-    const annMatch = cmd.match(/(?:announce|briefing|banner|broadcast)\s+(.+)/i);
-    if (annMatch && annMatch[1]) {
-      const msg = annMatch[1].trim();
-      state.branding.announcement = /^clear|none|off$/i.test(msg) ? '' : msg;
-      logAi(state.branding.announcement ? `Published briefing banner: "${msg}"` : 'Cleared briefing banner.');
-      saveState();
-      applyBrandingAndState();
-      renderOwnerPanel();
-      return;
-    }
-
-    // 4. Move / Reorder Navigation Tab
-    const moveMatch = lower.match(/(?:move|put)\s+(dfw|dfw hub|states|messages|video)\s+(first|last|to top|to end)/i);
-    if (moveMatch) {
-      const tabKey = moveMatch[1].startsWith('dfw') ? 'dfw' : moveMatch[1];
-      const pos = moveMatch[2];
-      const idx = state.nav.findIndex((n) => n.id === tabKey);
-      if (idx >= 0) {
-        const [item] = state.nav.splice(idx, 1);
-        if (pos === 'first' || pos === 'to top') state.nav.unshift(item);
-        else state.nav.push(item);
-        logAi(`Reordered navigation: moved "${item.label}" ${pos}.`);
-        saveState();
-        renderNavigation();
-        renderOwnerPanel();
-        showToast(`Moved ${item.label} ${pos}`);
-        return;
-      }
-    }
-
-    // 5. Add Custom Button
-    const btnMatch = cmd.match(/add\s+button\s+(.+)/i);
-    if (btnMatch && btnMatch[1]) {
-      const label = btnMatch[1].trim();
-      state.customButtons.push({
-        id: 'cbtn-' + Date.now(),
-        label,
-        type: 'toast',
-        value: `Quick Action triggered: ${label}`
-      });
-      logAi(`Added custom header button "${label}".`);
-      saveState();
-      applyBrandingAndState();
-      renderOwnerPanel();
-      showToast(`Added button: ${label}`);
-      return;
-    }
-
-    // 6. Add Location (VFW / USO / Commissary / PX / Location)
-    const locMatch = cmd.match(/add\s+(vfw|uso|commissary|px|location)\s+(.+)/i);
-    if (locMatch) {
-      const rawCat = locMatch[1].toUpperCase();
-      const cat = rawCat === 'LOCATION' ? 'Custom' : rawCat === 'COMMISSARY' ? 'Commissary' : rawCat;
-      const rest = locMatch[2].trim();
-      const inParts = rest.split(/\s+in\s+/i);
-      const name = rawCat === 'LOCATION' ? inParts[0] : `${cat} ${inParts[0]}`.replace(new RegExp(`^${cat}\\s+${cat}\\b`, 'i'), cat);
-      const address = inParts[1] ? `${inParts[1]}, TX` : 'Dallas–Fort Worth, TX';
-      state.locations.unshift({
-        id: 'loc-' + Date.now(),
-        name,
-        category: cat,
-        address,
-        hours: 'Daily 09:00–20:00',
-        phone: 'Directory listed',
-        distance: 'DFW',
-        checkins: 1,
-        notes: 'Added live via LINKUP Owner AI Command Box.'
-      });
-      logAi(`Added ${cat} location "${name}" (${address}).`);
-      saveState();
-      renderMainView();
-      renderOwnerPanel();
-      showToast(`Location added: ${name}`);
-      return;
-    }
-
-    // 7. Emergency Shutdown / Restore
-    if (/(trigger|engage|enable|start)\s+(emergency\s+)?(shutdown|lockdown)/i.test(lower) || lower === 'shutdown') {
-      state.shutdown.active = true;
-      logAi('Engaged Emergency Shutdown Protocol. Pulsing gold dot remains active.');
-      saveState();
-      applyBrandingAndState();
-      renderOwnerPanel();
-      closeOwnerCommandPanel();
-      showToast('Emergency Shutdown Engaged.');
-      return;
-    }
-
-    if (/(restore|disable|cancel|end)\s+(shutdown|lockdown)|bring\s+online|go\s+online/i.test(lower)) {
-      state.shutdown.active = false;
-      logAi('Restored LINKUP system online.');
-      saveState();
-      applyBrandingAndState();
-      renderOwnerPanel();
-      showToast('System restored online.');
-      return;
-    }
-
-    // 8. Accent Preset
-    if (/brass|classic|champagne|bronze/i.test(lower)) {
-      const match = lower.match(/brass|classic|champagne|bronze/)[0];
-      state.branding.accent = match;
-      logAi(`Switched gold tactical accent preset to "${match}".`);
-      saveState();
-      applyBrandingAndState();
-      renderOwnerPanel();
-      return;
-    }
-
-    // 9. Reset defaults
-    if (/reset\s+(all|defaults)/i.test(lower)) {
-      state = createDefaultState();
-      logAi('Restored factory LINKUP defaults.');
-      saveState();
-      applyBrandingAndState();
-      renderNavigation();
-      renderMainView();
-      renderOwnerPanel();
-      return;
-    }
-
-    // Fallback: publish as live briefing note or guide user
-    logAi(`Executed note: "${cmd}". Tip: try "Rename app to ...", "Move Video first", "Add VFW ...", "Add button ...", or "Trigger shutdown".`);
-    saveState();
-    renderOwnerPanel();
-  }
-
   /* ========================================================================
      EVENT WIRING & BOOTSTRAP
      ======================================================================== */
   function wireGlobalEvents() {
-    // Secret triple-tap pulsing gold dot (Main Header + Shutdown Screen)
+    // 1. Secret Owner Vault trigger (triple-tap pulsing gold dot on main & shutdown screens)
     attachTripleTapVaultTrigger('vault-trigger-dot');
     attachTripleTapVaultTrigger('shutdown-vault-dot');
 
-    // Vault Keypad & Keyboard
+    // 2. Secret Mechanical 5-Point Admin Lock (TL -> TR -> BL -> BR -> Middle)
+    initMechanicalAdminLock();
+
+    // Owner Vault Keypad
     document.querySelectorAll('#vault-keypad .key-btn').forEach((btn) => {
       btn.addEventListener('click', () => handlePinKey(btn.dataset.key));
     });
+    document.getElementById('vault-close-btn').addEventListener('click', closeOwnerVault);
+    document.getElementById('owner-close-btn').addEventListener('click', closeOwnerCommandPanel);
 
+    // Admin Vault Keypad & Signature Clear
+    document.querySelectorAll('#admin-keypad .key-btn').forEach((btn) => {
+      btn.addEventListener('click', () => handleAdminPinKey(btn.dataset.akey));
+    });
+    document.getElementById('admin-vault-close-btn').addEventListener('click', closeAdminVault);
+    document.getElementById('sig-clear-btn').addEventListener('click', clearSignaturePad);
+    document.getElementById('admin-console-close-btn').addEventListener('click', closeAdminConsole);
+
+    // Keyboard support for both vaults
     document.addEventListener('keydown', (e) => {
       if (ui.vault.open && ui.vault.stage === 'passcode') {
         if (/^\d$/.test(e.key)) handlePinKey(e.key);
         else if (e.key === 'Backspace') handlePinKey('back');
         else if (e.key === 'Escape') closeOwnerVault();
+      } else if (ui.adminVault.open && ui.adminVault.stage === 'passcode') {
+        if (/^\d$/.test(e.key)) handleAdminPinKey(e.key);
+        else if (e.key === 'Backspace') handleAdminPinKey('back');
+        else if (e.key === 'Escape') closeAdminVault();
       } else if (e.key === 'Escape') {
         document.getElementById('detail-modal').classList.add('hidden');
         document.getElementById('install-modal').classList.add('hidden');
       }
     });
-
-    document.getElementById('vault-close-btn').addEventListener('click', closeOwnerVault);
-    document.getElementById('owner-close-btn').addEventListener('click', closeOwnerCommandPanel);
 
     // Owner Panel Section Tabs
     document.querySelectorAll('.owner-tab').forEach((tab) => {
@@ -1847,94 +2278,85 @@
       });
     });
 
-    // Owner Reset Defaults
-    document.getElementById('owner-reset-all-btn').addEventListener('click', () => {
-      state = createDefaultState();
-      saveState();
-      applyBrandingAndState();
-      renderNavigation();
-      renderMainView();
-      renderOwnerPanel();
-      showToast('LINKUP defaults restored.');
-    });
-
-    // Built-In AI Command Box
+    // Owner AI Request Box -> Send to Admin
     document.getElementById('ai-command-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = document.getElementById('ai-command-input');
-      executeAiCommand(input.value);
+      handleOwnerAiRequest(input.value);
       input.value = '';
     });
-
     document.querySelectorAll('.ai-chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        executeAiCommand(chip.dataset.cmd);
+      chip.addEventListener('click', () => handleOwnerAiRequest(chip.dataset.cmd));
+    });
+
+    // Owner Direct Private Message to Admin
+    document.getElementById('owner-direct-msg-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('owner-direct-msg-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      queueOwnerRequestToAdmin('message', text, null);
+    });
+
+    // Owner Nav Reorder Request -> Send to Admin
+    document.getElementById('send-nav-request-btn').addEventListener('click', () => {
+      const orderStr = ui.ownerDraftNav.map((n) => n.label).join(' → ');
+      queueOwnerRequestToAdmin('nav', `Nav Order Change Request: ${orderStr}`, {
+        nav: JSON.parse(JSON.stringify(ui.ownerDraftNav))
       });
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
     });
 
-    // Live Branding Inputs
-    document.getElementById('brand-input-title').addEventListener('input', (e) => {
-      state.branding.title = e.target.value.trim() || 'LINKUP';
-      saveState();
-      applyBrandingAndState();
-    });
-
-    document.getElementById('brand-input-subtitle').addEventListener('input', (e) => {
-      state.branding.subtitle = e.target.value;
-      saveState();
-      applyBrandingAndState();
-    });
-
-    document.getElementById('brand-input-announcement').addEventListener('input', (e) => {
-      state.branding.announcement = e.target.value;
-      saveState();
-      applyBrandingAndState();
-    });
-
-    document.getElementById('brand-input-passcode').addEventListener('input', (e) => {
-      const clean = e.target.value.replace(/\D/g, '').slice(0, 4);
-      e.target.value = clean;
-      if (clean.length === 4) {
-        state.branding.passcode = clean;
-        saveState();
-        showToast('Owner Vault passcode updated.');
-      }
-    });
-
+    // Owner Branding Request -> Send to Admin
     document.querySelectorAll('#accent-swatches .swatch-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.branding.accent = btn.dataset.accent;
-        saveState();
-        applyBrandingAndState();
+        ui.ownerDraftAccent = btn.dataset.accent;
         renderOwnerPanel();
       });
     });
 
-    // Add Custom Button
+    document.getElementById('request-branding-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = document.getElementById('brand-input-title').value.trim() || state.branding.title;
+      const subtitle = document.getElementById('brand-input-subtitle').value.trim();
+      const announcement = document.getElementById('brand-input-announcement').value.trim();
+      const accent = ui.ownerDraftAccent;
+      const summary = `Branding Request — Title: "${title}", Subtitle: "${subtitle}", Theme: ${accent}${announcement ? `, Banner: "${announcement}"` : ''}`;
+      queueOwnerRequestToAdmin('branding', summary, { title, subtitle, announcement, accent });
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
+    });
+
+    // Owner Custom Button Request -> Send to Admin
     document.getElementById('add-button-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const label = document.getElementById('new-btn-label').value.trim();
       const type = document.getElementById('new-btn-type').value;
       const value = document.getElementById('new-btn-value').value.trim();
       if (!label || !value) return;
-      state.customButtons.push({ id: 'cbtn-' + Date.now(), label, type, value });
-      saveState();
-      applyBrandingAndState();
-      renderOwnerPanel();
+      queueOwnerRequestToAdmin('button', `Add Custom Button: "${label}" (${type}: ${value})`, {
+        id: 'cbtn-' + Date.now(),
+        label,
+        type,
+        value
+      });
       e.target.reset();
-      showToast(`Added button: ${label}`);
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
     });
 
-    // Add Custom Location
+    // Owner Custom Location Request -> Send to Admin
     document.getElementById('add-location-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = document.getElementById('new-loc-name').value.trim();
       const category = document.getElementById('new-loc-cat').value;
       const hours = document.getElementById('new-loc-hours').value.trim() || 'Daily 09:00–19:00';
       const address = document.getElementById('new-loc-address').value.trim();
-      const notes = document.getElementById('new-loc-notes').value.trim() || 'Custom military hub added via Owner Command.';
+      const notes = document.getElementById('new-loc-notes').value.trim() || 'Requested by Owner Joseph.';
       if (!name || !address) return;
-      state.locations.unshift({
+      queueOwnerRequestToAdmin('location', `Add ${category} Location: "${name}" — ${address}`, {
         id: 'loc-' + Date.now(),
         name,
         category,
@@ -1945,73 +2367,120 @@
         checkins: 1,
         notes
       });
-      saveState();
-      renderMainView();
-      renderOwnerPanel();
       e.target.reset();
-      showToast(`Added location: ${name}`);
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
     });
 
-    // Emergency Shutdown Controls
-    document.getElementById('shutdown-input-headline').addEventListener('input', (e) => {
-      state.shutdown.headline = e.target.value;
+    // Owner Shutdown Request -> Send to Admin
+    document.getElementById('request-shutdown-btn').addEventListener('click', () => {
+      const headline = document.getElementById('shutdown-input-headline').value.trim() || state.shutdown.headline;
+      const message = document.getElementById('shutdown-input-message').value.trim() || state.shutdown.message;
+      const nextActive = !state.shutdown.active;
+      queueOwnerRequestToAdmin(
+        'shutdown',
+        nextActive ? `URGENT: Requesting Emergency Shutdown ("${headline}")` : 'Requesting to restore RallyPoint online.',
+        { active: nextActive, headline, message }
+      );
+      ui.ownerTab = 'dispatch';
+      renderOwnerPanel();
+    });
+
+    // Admin Console Tabs
+    document.querySelectorAll('.admin-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        ui.adminTab = tab.dataset.atab;
+        renderAdminConsole();
+      });
+    });
+
+    // Admin Private Reply to Joseph
+    document.getElementById('admin-reply-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('admin-reply-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      state.adminDispatch.unshift({
+        id: 'disp-' + Date.now(),
+        from: 'Admin',
+        kind: 'reply',
+        summary: text,
+        payload: null,
+        status: 'reply',
+        time: formatNow()
+      });
+      saveState();
+      renderAdminConsole();
+      showToast('Private reply sent to Joseph.');
+    });
+
+    // Admin Direct Live Controls
+    document.getElementById('admin-brand-title').addEventListener('input', (e) => {
+      state.branding.title = e.target.value.trim() || 'RallyPoint';
       saveState();
       applyBrandingAndState();
     });
-
-    document.getElementById('shutdown-input-message').addEventListener('input', (e) => {
-      state.shutdown.message = e.target.value;
+    document.getElementById('admin-brand-subtitle').addEventListener('input', (e) => {
+      state.branding.subtitle = e.target.value;
       saveState();
       applyBrandingAndState();
     });
-
-    document.getElementById('toggle-shutdown-btn').addEventListener('click', () => {
+    document.getElementById('admin-brand-announcement').addEventListener('input', (e) => {
+      state.branding.announcement = e.target.value;
+      saveState();
+      applyBrandingAndState();
+    });
+    document.querySelectorAll('#admin-accent-swatches .swatch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.branding.accent = btn.dataset.aaccent;
+        saveState();
+        applyBrandingAndState();
+        renderAdminConsole();
+      });
+    });
+    document.getElementById('admin-toggle-shutdown-btn').addEventListener('click', () => {
       state.shutdown.active = !state.shutdown.active;
       saveState();
       applyBrandingAndState();
-      renderOwnerPanel();
-      if (state.shutdown.active) {
-        closeOwnerCommandPanel();
-        showToast('Emergency Shutdown active. Triple-tap the gold dot to unlock.');
-      } else {
-        showToast('LINKUP restored online.');
-      }
+      renderAdminConsole();
+      showToast(state.shutdown.active ? 'Emergency Shutdown engaged by Admin.' : 'RallyPoint restored online.');
     });
 
-    // Detail & Install Guide Modals
-    document.getElementById('detail-close-btn').addEventListener('click', () => {
-      document.getElementById('detail-modal').classList.add('hidden');
-    });
-    document.getElementById('detail-modal').addEventListener('click', (e) => {
-      if (e.target.id === 'detail-modal') e.target.classList.add('hidden');
+    document.getElementById('reregister-sig-btn').addEventListener('click', () => {
+      closeAdminConsole();
+      openAdminVault(true);
     });
 
-    document.getElementById('install-guide-btn').addEventListener('click', () => {
-      document.getElementById('install-modal').classList.remove('hidden');
+    document.getElementById('admin-reset-defaults-btn').addEventListener('click', () => {
+      const preservedAuth = state.adminAuth;
+      state = createDefaultState();
+      state.adminAuth = preservedAuth;
+      saveState();
+      applyBrandingAndState();
+      renderNavigation();
+      renderMainView();
+      renderAdminConsole();
+      showToast('RallyPoint defaults restored (Admin signature kept).');
     });
-    document.getElementById('install-close-btn').addEventListener('click', () => {
-      document.getElementById('install-modal').classList.add('hidden');
-    });
-    document.getElementById('install-done-btn').addEventListener('click', () => {
-      document.getElementById('install-modal').classList.add('hidden');
-    });
-    document.getElementById('install-modal').addEventListener('click', (e) => {
-      if (e.target.id === 'install-modal') e.target.classList.add('hidden');
-    });
+
+    // Detail & Install Modals
+    document.getElementById('detail-close-btn').addEventListener('click', () => document.getElementById('detail-modal').classList.add('hidden'));
+    document.getElementById('detail-modal').addEventListener('click', (e) => { if (e.target.id === 'detail-modal') e.target.classList.add('hidden'); });
+    document.getElementById('install-guide-btn').addEventListener('click', () => document.getElementById('install-modal').classList.remove('hidden'));
+    document.getElementById('install-close-btn').addEventListener('click', () => document.getElementById('install-modal').classList.add('hidden'));
+    document.getElementById('install-done-btn').addEventListener('click', () => document.getElementById('install-modal').classList.add('hidden'));
+    document.getElementById('install-modal').addEventListener('click', (e) => { if (e.target.id === 'install-modal') e.target.classList.add('hidden'); });
   }
 
-  /* Service Worker Registration */
   function registerServiceWorker() {
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {
-          // Graceful fallback in non-HTTPS / restricted preview contexts
-        });
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
   }
 
-  /* Init */
   function init() {
     applyBrandingAndState();
     renderNavigation();
@@ -2020,9 +2489,6 @@
     registerServiceWorker();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();

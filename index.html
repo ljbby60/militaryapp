@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>LINKUP — Military Community Network</title>
-  <meta name="description" content="LINKUP is a light-mode military community Progressive Web App featuring DFW VFW, USO, Commissary & PX locations, 50-state networking, messaging, and video calling.">
+  <title>RallyPoint — Military Community Network</title>
+  <meta name="description" content="RallyPoint is a light-mode military community Progressive Web App featuring DFW VFW, USO, Commissary & PX locations, 50-state networking, messaging, and video calling.">
 
   <!-- iOS Safari PWA Meta Tags -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="LINKUP">
+  <meta name="apple-mobile-web-app-title" content="RallyPoint">
   <meta name="theme-color" content="#C59B27">
   <meta name="format-detection" content="telephone=no">
 
@@ -33,17 +33,17 @@
     <header class="app-header" id="main-header">
       <div class="header-inner">
         <div class="brand-cluster">
-          <img src="./icon-192.png" alt="LINKUP emblem" class="brand-icon" width="32" height="32">
+          <img src="./icon-192.png" alt="RallyPoint emblem" class="brand-icon" width="32" height="32">
           <div class="brand-text-wrap">
             <div class="brand-title-row">
-              <h1 class="brand-name" id="brand-title">LINKUP</h1>
+              <h1 class="brand-name" id="brand-title">RallyPoint</h1>
               <!-- Secret Owner Vault Trigger: Triple-tap pulsing gold dot -->
               <button
                 type="button"
                 id="vault-trigger-dot"
                 class="vault-dot-btn"
-                aria-label="LINKUP status beacon"
-                title="LINKUP Signal"
+                aria-label="RallyPoint status beacon"
+                title="RallyPoint Signal"
               >
                 <span class="vault-dot-core"></span>
                 <span class="vault-dot-ring"></span>
@@ -53,7 +53,7 @@
           </div>
         </div>
 
-        <!-- Desktop Inline Navigation (mirrored from same ordered nav state) -->
+        <!-- Desktop Inline Navigation -->
         <nav class="desktop-nav" id="desktop-nav" aria-label="Primary Navigation"></nav>
 
         <div class="header-actions">
@@ -72,7 +72,7 @@
         </div>
       </div>
 
-      <!-- Optional Live Announcement Banner controlled from Owner Panel -->
+      <!-- Optional Live Announcement Banner -->
       <div id="announcement-banner" class="announcement-banner hidden" role="status">
         <div class="announcement-inner">
           <span class="announcement-tag">BRIEFING</span>
@@ -85,29 +85,27 @@
     </header>
 
     <!-- Main Dynamic View Container -->
-    <main id="app-main" class="app-main" tabindex="-1">
-      <!-- Views rendered dynamically by app.js -->
-    </main>
+    <main id="app-main" class="app-main" tabindex="-1"></main>
 
-    <!-- Mobile Fixed Bottom Navigation Bar (iOS Safari Safe-Area Aware) -->
+    <!-- Mobile Fixed Bottom Navigation Bar -->
     <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile Navigation"></nav>
   </div>
 
-  <!-- Emergency Shutdown Screen (keeps LINKUP header + triple-tap pulsing gold dot active!) -->
+  <!-- Emergency Shutdown Screen (keeps RallyPoint header + triple-tap pulsing gold dot active!) -->
   <section id="shutdown-screen" class="shutdown-screen hidden" aria-live="assertive">
     <div class="shutdown-topbar">
       <div class="brand-cluster">
-        <img src="./icon-192.png" alt="LINKUP emblem" class="brand-icon" width="32" height="32">
+        <img src="./icon-192.png" alt="RallyPoint emblem" class="brand-icon" width="32" height="32">
         <div class="brand-text-wrap">
           <div class="brand-title-row">
-            <span class="brand-name" id="shutdown-brand-title">LINKUP</span>
+            <span class="brand-name" id="shutdown-brand-title">RallyPoint</span>
             <!-- Same Secret Owner Vault Trigger active on shutdown screen -->
             <button
               type="button"
               id="shutdown-vault-dot"
               class="vault-dot-btn"
-              aria-label="LINKUP status beacon"
-              title="LINKUP Signal"
+              aria-label="RallyPoint status beacon"
+              title="RallyPoint Signal"
             >
               <span class="vault-dot-core"></span>
               <span class="vault-dot-ring"></span>
@@ -130,7 +128,7 @@
         </div>
         <p class="shutdown-code">PROTOCOL 00 · EMERGENCY LOCKDOWN</p>
         <h2 id="shutdown-headline">System Temporarily Offline</h2>
-        <p id="shutdown-message" class="shutdown-msg">LINKUP community services have been placed in secure standby by Command Operations. Normal access will resume shortly.</p>
+        <p id="shutdown-message" class="shutdown-msg">RallyPoint community services have been placed in secure standby by Command Operations. Normal access will resume shortly.</p>
         <div class="shutdown-meta">
           <span class="mono-meta">SECTOR: DFW / CONUS</span>
           <span class="mono-meta" id="shutdown-timestamp">--:-- UTC</span>
@@ -139,7 +137,9 @@
     </div>
   </section>
 
-  <!-- Secret Owner Vault Modal (Passcode -> Face Scan -> Voice Verification -> Welcome back, Joseph) -->
+  <!-- ======================================================================
+       SECRET OWNER VAULT MODAL (Triple-tap gold dot -> 2112 -> Face -> Voice -> Welcome back, Joseph)
+       ====================================================================== -->
   <div id="vault-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vault-stage-title">
     <div class="vault-dialog">
       <button type="button" id="vault-close-btn" class="modal-icon-close" aria-label="Close Owner Vault">
@@ -148,10 +148,10 @@
         </svg>
       </button>
 
-      <!-- Stage 1: Passcode -->
+      <!-- Stage 1: Passcode (2112) -->
       <div id="vault-stage-passcode" class="vault-stage">
         <div class="vault-emblem">
-          <img src="./icon-192.png" alt="LINKUP" width="44" height="44">
+          <img src="./icon-192.png" alt="RallyPoint" width="44" height="44">
         </div>
         <p class="vault-kicker">RESTRICTED ACCESS · OWNER VAULT</p>
         <h2 id="vault-stage-title" class="vault-title">Enter Command Passcode</h2>
@@ -193,7 +193,6 @@
             <circle class="face-ring-fill" id="face-ring-fill" cx="80" cy="80" r="70"></circle>
           </svg>
 
-          <!-- Scanning Visual -->
           <div class="face-mesh" id="face-mesh">
             <svg viewBox="0 0 80 80" width="76" height="76" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M22 14h-6a4 4 0 0 0-4 4v6"/>
@@ -208,7 +207,6 @@
             <div class="face-scan-laser"></div>
           </div>
 
-          <!-- Green Checkmark Success State -->
           <div class="face-check-overlay hidden" id="face-check-overlay">
             <div class="green-check-circle">
               <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -254,11 +252,11 @@
       <!-- Stage 4: Welcome back, Joseph -->
       <div id="vault-stage-welcome" class="vault-stage hidden">
         <div class="welcome-crest">
-          <img src="./icon-192.png" alt="LINKUP" width="60" height="60">
+          <img src="./icon-192.png" alt="RallyPoint" width="60" height="60">
         </div>
         <p class="vault-kicker gold-kicker">CLEARANCE VERIFIED · COMMAND LEVEL 5</p>
         <h2 class="welcome-headline">Welcome back, Joseph</h2>
-        <p class="vault-sub">Loading Live No-Code Owner Command Panel…</p>
+        <p class="vault-sub">Opening Private Owner-to-Admin Dispatch…</p>
         <div class="welcome-loader">
           <div class="welcome-loader-bar"></div>
         </div>
@@ -266,86 +264,109 @@
     </div>
   </div>
 
-  <!-- Live No-Code Owner Command Panel -->
+  <!-- ======================================================================
+       OWNER COMMAND PANEL — PRIVATE ADMIN DISPATCH
+       (Requests & private messages sent directly to Admin instead of mutating live site)
+       ====================================================================== -->
   <div id="owner-panel-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="owner-panel-title">
     <div class="owner-panel">
       <div class="owner-panel-header">
         <div class="owner-header-left">
-          <span class="owner-clearance-badge">OWNER COMMAND</span>
-          <h2 id="owner-panel-title">LINKUP No-Code Command Panel</h2>
+          <span class="owner-clearance-badge">OWNER DISPATCH · JOSEPH</span>
+          <h2 id="owner-panel-title">RallyPoint Owner-to-Admin Panel</h2>
         </div>
         <div class="owner-header-right">
-          <button type="button" id="owner-reset-all-btn" class="btn-ghost-sm">Reset Defaults</button>
           <button type="button" id="owner-close-btn" class="btn-dark-sm">Done</button>
         </div>
       </div>
 
-      <!-- Built-in AI Command Box (Pinned Top for Instant Execution) -->
+      <!-- Clear Notice Banner explaining Admin Dispatch flow -->
+      <div class="dispatch-info-strip">
+        <span class="dispatch-dot"></span>
+        <span>Private Admin Link Active — Requests &amp; messages sent here go directly to the <strong>Admin Private Inbox</strong> to be published live to RallyPoint.</span>
+      </div>
+
+      <!-- Built-in AI Command Box (Drafts & Sends Structured Request to Admin) -->
       <div class="ai-command-box">
         <div class="ai-box-header">
           <span class="ai-spark">✦</span>
-          <span class="ai-box-title">Built-In AI Command Box</span>
-          <span class="ai-box-badge">LIVE MUTATION ENGINE</span>
+          <span class="ai-box-title">AI Request Box → Send to Admin</span>
+          <span class="ai-box-badge">DISPATCH ENGINE</span>
         </div>
         <form id="ai-command-form" class="ai-input-row">
           <input
             type="text"
             id="ai-command-input"
             class="ai-input"
-            placeholder='Try: "Rename app to LINKUP HQ", "Move Video first", "Add VFW Post 2148 in Plano", "Trigger shutdown"'
+            placeholder='Type a change request or note for Admin (e.g. "Move Video first", "Add VFW Post 8911 in Fort Worth")'
             autocomplete="off"
           >
-          <button type="submit" class="btn-gold-solid">Run</button>
+          <button type="submit" class="btn-gold-solid">Send to Admin</button>
         </form>
         <div class="ai-chips">
-          <button type="button" class="ai-chip" data-cmd="Move Video first">Move Video first</button>
-          <button type="button" class="ai-chip" data-cmd="Add VFW Post 8911 in Fort Worth">Add VFW location</button>
-          <button type="button" class="ai-chip" data-cmd="Add button VA Benefits 1-800-827-1000">Add VA button</button>
-          <button type="button" class="ai-chip" data-cmd="Announce DFW Saturday Meetup at VFW 6796 1800">Post briefing</button>
-          <button type="button" class="ai-chip" data-cmd="Rename app to LINKUP HQ">Rename app</button>
+          <button type="button" class="ai-chip" data-cmd="Move Video first">Request: Move Video first</button>
+          <button type="button" class="ai-chip" data-cmd="Add VFW Post 8911 in Fort Worth">Request: Add VFW Post</button>
+          <button type="button" class="ai-chip" data-cmd="Add button VA Benefits 1-800-827-1000">Request: Add VA button</button>
+          <button type="button" class="ai-chip" data-cmd="Announce DFW Saturday Meetup at VFW 6796 1800">Request: Briefing banner</button>
         </div>
-        <div id="ai-command-log" class="ai-command-log"></div>
       </div>
 
-      <!-- Panel Section Tabs -->
+      <!-- Owner Section Tabs -->
       <div class="owner-tabs" role="tablist">
-        <button type="button" class="owner-tab active" data-otab="nav">Navigation Order</button>
-        <button type="button" class="owner-tab" data-otab="branding">Live Branding</button>
-        <button type="button" class="owner-tab" data-otab="custom">Buttons &amp; Locations</button>
-        <button type="button" class="owner-tab" data-otab="shutdown">Emergency Shutdown</button>
+        <button type="button" class="owner-tab active" data-otab="dispatch">Private Admin Chat</button>
+        <button type="button" class="owner-tab" data-otab="nav">Request Nav Order</button>
+        <button type="button" class="owner-tab" data-otab="branding">Request Branding</button>
+        <button type="button" class="owner-tab" data-otab="custom">Request Buttons &amp; Locations</button>
+        <button type="button" class="owner-tab" data-otab="shutdown">Request Shutdown</button>
       </div>
 
       <div class="owner-panel-body">
-        <!-- Tab 1: Drag-and-Drop Nav Reordering -->
-        <div class="owner-section" data-osection="nav">
+        <!-- Tab 1: Private Message Thread with Admin -->
+        <div class="owner-section" data-osection="dispatch">
           <div class="section-intro">
-            <h3>Drag-and-Drop Navigation Reordering</h3>
-            <p>Drag rows by the grip handle (or use arrows on mobile) to reorder live navigation tabs immediately.</p>
+            <h3>Private Channel to Admin</h3>
+            <p>Message the Admin privately with any updates, fixes, or instructions. Admin replies and completion statuses appear right here.</p>
           </div>
-          <ul id="nav-order-list" class="nav-order-list"></ul>
+          <div id="owner-admin-feed" class="admin-dispatch-feed"></div>
+          <form id="owner-direct-msg-form" class="dispatch-composer">
+            <input type="text" id="owner-direct-msg-input" class="text-input" placeholder="Write a private message to the Admin…" autocomplete="off" required>
+            <button type="submit" class="btn-gold-solid">Send Private Message</button>
+          </form>
         </div>
 
-        <!-- Tab 2: Live Branding -->
+        <!-- Tab 2: Request Drag-and-Drop Nav Reordering -->
+        <div class="owner-section hidden" data-osection="nav">
+          <div class="section-intro">
+            <h3>Draft Navigation Order for Admin</h3>
+            <p>Drag rows by the grip handle (or use arrows on mobile) to arrange your preferred order, then send the request to the Admin.</p>
+          </div>
+          <ul id="nav-order-list" class="nav-order-list"></ul>
+          <div style="margin-top:12px;">
+            <button type="button" id="send-nav-request-btn" class="btn-gold-solid full-width">Send Nav Order Request to Admin</button>
+          </div>
+        </div>
+
+        <!-- Tab 3: Request Branding Update -->
         <div class="owner-section hidden" data-osection="branding">
           <div class="section-intro">
-            <h3>Live Branding &amp; Security</h3>
-            <p>Changes apply immediately across the live app and persist on this device.</p>
+            <h3>Request Branding / Briefing Update</h3>
+            <p>Fill out any branding or announcement changes you want and dispatch them privately to the Admin.</p>
           </div>
-          <div class="form-grid">
+          <form id="request-branding-form" class="form-grid">
             <label class="field-group">
-              <span>App Title</span>
+              <span>Requested App Title</span>
               <input type="text" id="brand-input-title" class="text-input" maxlength="28">
             </label>
             <label class="field-group">
-              <span>Header Subtitle / Sector</span>
+              <span>Requested Header Subtitle</span>
               <input type="text" id="brand-input-subtitle" class="text-input" maxlength="60">
             </label>
             <label class="field-group full-span">
-              <span>Live Briefing Banner (leave blank to hide)</span>
+              <span>Requested Briefing Banner</span>
               <input type="text" id="brand-input-announcement" class="text-input" placeholder="e.g. DFW Veteran Coffee Meetup · Saturday 0900 at VFW 6796">
             </label>
-            <div class="field-group">
-              <span>Gold Accent Preset</span>
+            <div class="field-group full-span">
+              <span>Requested Gold Accent Preset</span>
               <div class="accent-swatches" id="accent-swatches">
                 <button type="button" class="swatch-btn" data-accent="classic" style="--sw:#C59B27">Classic Gold</button>
                 <button type="button" class="swatch-btn" data-accent="brass" style="--sw:#A37B16">Tactical Brass</button>
@@ -353,18 +374,17 @@
                 <button type="button" class="swatch-btn" data-accent="bronze" style="--sw:#946B2D">Command Bronze</button>
               </div>
             </div>
-            <label class="field-group">
-              <span>Owner Vault Passcode (4 digits)</span>
-              <input type="text" id="brand-input-passcode" class="text-input mono-input" maxlength="4" pattern="[0-9]{4}" inputmode="numeric">
-            </label>
-          </div>
+            <div class="field-group full-span">
+              <button type="submit" class="btn-gold-solid full-width">Send Branding Request to Admin</button>
+            </div>
+          </form>
         </div>
 
-        <!-- Tab 3: Custom Buttons & Locations -->
+        <!-- Tab 4: Request Custom Buttons & Locations -->
         <div class="owner-section hidden" data-osection="custom">
           <div class="custom-split">
             <div class="custom-block">
-              <h3>Custom Quick-Action Buttons</h3>
+              <h3>Request New Quick-Action Button</h3>
               <form id="add-button-form" class="mini-form">
                 <input type="text" id="new-btn-label" class="text-input" placeholder="Button label (e.g. Crisis Line 988)" required>
                 <div class="mini-row">
@@ -373,15 +393,14 @@
                     <option value="url">Open Web Link</option>
                     <option value="tab">Jump to App Tab</option>
                   </select>
-                  <input type="text" id="new-btn-value" class="text-input" placeholder="Message, URL, or tab (dfw/states/messages/video)" required>
+                  <input type="text" id="new-btn-value" class="text-input" placeholder="Message, URL, or tab" required>
                 </div>
-                <button type="submit" class="btn-gold-solid">Add Button</button>
+                <button type="submit" class="btn-gold-solid">Send Button Request to Admin</button>
               </form>
-              <ul id="owner-buttons-list" class="managed-list"></ul>
             </div>
 
             <div class="custom-block">
-              <h3>Custom Military Locations</h3>
+              <h3>Request New Military Location</h3>
               <form id="add-location-form" class="mini-form">
                 <input type="text" id="new-loc-name" class="text-input" placeholder="Location name (e.g. VFW Post 8911)" required>
                 <div class="mini-row">
@@ -396,22 +415,21 @@
                 </div>
                 <input type="text" id="new-loc-address" class="text-input" placeholder="Street Address, City, TX" required>
                 <input type="text" id="new-loc-notes" class="text-input" placeholder="Details / services offered">
-                <button type="submit" class="btn-gold-solid">Add Location</button>
+                <button type="submit" class="btn-gold-solid">Send Location Request to Admin</button>
               </form>
-              <ul id="owner-locations-list" class="managed-list"></ul>
             </div>
           </div>
         </div>
 
-        <!-- Tab 4: Emergency Shutdown -->
+        <!-- Tab 5: Request Emergency Shutdown -->
         <div class="owner-section hidden" data-osection="shutdown">
           <div class="shutdown-control-card">
             <div class="shutdown-control-head">
               <div>
-                <h3>Emergency Network Shutdown</h3>
-                <p>Locks all public screens into the white/gold Standby Protocol. The tiny pulsing gold dot next to LINKUP remains active on the shutdown screen so you can triple-tap back into the Owner Vault anytime.</p>
+                <h3>Request Emergency Shutdown / Restore</h3>
+                <p>Dispatch an urgent lockdown or restore directive straight to the Admin Private Inbox with your custom notice.</p>
               </div>
-              <span id="owner-shutdown-state-pill" class="state-pill-online">ACTIVE</span>
+              <span id="owner-shutdown-state-pill" class="state-pill-online">ONLINE</span>
             </div>
             <div class="form-grid">
               <label class="field-group full-span">
@@ -423,9 +441,217 @@
                 <textarea id="shutdown-input-message" class="text-input" rows="3"></textarea>
               </label>
             </div>
-            <button type="button" id="toggle-shutdown-btn" class="btn-danger-solid">
-              Engage Emergency Shutdown
+            <button type="button" id="request-shutdown-btn" class="btn-danger-solid">
+              Send Emergency Shutdown Request to Admin
             </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       SECRET MECHANICAL ADMIN VAULT MODAL
+       Trigger: Top-Left -> Top-Right -> Bottom-Left -> Bottom-Right -> Middle
+       Flow: Passcode (1305) -> Dedicated Admin Scan -> Set / Verify Signature -> Admin Private Console
+       ====================================================================== -->
+  <div id="admin-vault-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-vault-title">
+    <div class="vault-dialog admin-vault-dialog">
+      <button type="button" id="admin-vault-close-btn" class="modal-icon-close" aria-label="Close Admin Vault">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+
+      <!-- Admin Stage 1: Passcode 1305 -->
+      <div id="admin-stage-passcode" class="vault-stage">
+        <div class="admin-seal-badge">ADMIN</div>
+        <p class="vault-kicker gold-kicker">MECHANICAL LOCK DISENGAGED</p>
+        <h2 id="admin-vault-title" class="vault-title">Admin Passcode</h2>
+        <p class="vault-sub">Enter 4-digit Admin authorization code</p>
+
+        <div class="pin-dots" id="admin-pin-dots" aria-label="Admin PIN entry">
+          <span class="pin-dot"></span>
+          <span class="pin-dot"></span>
+          <span class="pin-dot"></span>
+          <span class="pin-dot"></span>
+        </div>
+        <p id="admin-pin-error" class="pin-error" aria-live="polite"></p>
+
+        <div class="keypad" id="admin-keypad">
+          <button type="button" class="key-btn" data-akey="1">1</button>
+          <button type="button" class="key-btn" data-akey="2">2</button>
+          <button type="button" class="key-btn" data-akey="3">3</button>
+          <button type="button" class="key-btn" data-akey="4">4</button>
+          <button type="button" class="key-btn" data-akey="5">5</button>
+          <button type="button" class="key-btn" data-akey="6">6</button>
+          <button type="button" class="key-btn" data-akey="7">7</button>
+          <button type="button" class="key-btn" data-akey="8">8</button>
+          <button type="button" class="key-btn" data-akey="9">9</button>
+          <button type="button" class="key-btn key-fn" data-akey="clear">CLR</button>
+          <button type="button" class="key-btn" data-akey="0">0</button>
+          <button type="button" class="key-btn key-fn" data-akey="back" aria-label="Backspace">⌫</button>
+        </div>
+      </div>
+
+      <!-- Admin Stage 2: Dedicated Admin Retinal / Cryptographic Key Scan -->
+      <div id="admin-stage-scan" class="vault-stage hidden">
+        <p class="vault-kicker gold-kicker">ADMIN BIOMETRIC · STEP 1 OF 2</p>
+        <h2 class="vault-title" id="admin-scan-title">Admin Clearance Scan</h2>
+        <p class="vault-sub" id="admin-scan-sub">Validating cryptographic identity signature</p>
+
+        <div class="admin-scanner-wrap">
+          <div class="admin-orbit-outer" id="admin-orbit-outer"></div>
+          <div class="admin-orbit-inner" id="admin-orbit-inner"></div>
+          <svg class="face-progress-svg" viewBox="0 0 160 160" width="160" height="160" aria-hidden="true">
+            <circle class="face-ring-track" cx="80" cy="80" r="70"></circle>
+            <circle class="face-ring-fill" id="admin-ring-fill" cx="80" cy="80" r="70"></circle>
+          </svg>
+          <div class="admin-scan-core" id="admin-scan-core">
+            <svg viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="32" cy="32" r="20" stroke-dasharray="4 4"/>
+              <circle cx="32" cy="32" r="10"/>
+              <circle cx="32" cy="32" r="3" fill="currentColor"/>
+              <line x1="32" y1="4" x2="32" y2="14"/>
+              <line x1="32" y1="50" x2="32" y2="60"/>
+              <line x1="4" y1="32" x2="14" y2="32"/>
+              <line x1="50" y1="32" x2="60" y2="32"/>
+            </svg>
+          </div>
+          <div class="face-check-overlay hidden" id="admin-scan-check">
+            <div class="green-check-circle">
+              <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path class="checkmark-path" d="M12 25l8.5 8.5L36 16"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <p class="face-status-label" id="admin-scan-status">Calibrating optical key…</p>
+      </div>
+
+      <!-- Admin Stage 3: Signature Setup (first time) OR Signature Verification -->
+      <div id="admin-stage-signature" class="vault-stage hidden">
+        <p class="vault-kicker gold-kicker" id="sig-kicker">ADMIN BIOMETRIC · STEP 2 OF 2</p>
+        <h2 class="vault-title" id="sig-title">Set Your Admin Signature</h2>
+        <p class="vault-sub" id="sig-sub">Sign inside the box below to register your permanent Admin signature.</p>
+
+        <div class="sig-pad-wrap">
+          <canvas id="admin-sig-canvas" class="sig-canvas" width="340" height="150"></canvas>
+          <div class="sig-baseline" aria-hidden="true"><span>✕</span></div>
+        </div>
+        <p id="sig-error-msg" class="pin-error" aria-live="polite"></p>
+
+        <div class="sig-actions">
+          <button type="button" id="sig-clear-btn" class="btn-outline">Clear</button>
+          <button type="button" id="sig-submit-btn" class="btn-gold-solid" style="flex:1;">Save Admin Signature</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       ADMIN PRIVATE CONSOLE (Receive Owner Messages + Actually Make Changes)
+       ====================================================================== -->
+  <div id="admin-console-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-console-title">
+    <div class="owner-panel admin-console-panel">
+      <div class="owner-panel-header admin-console-head">
+        <div class="owner-header-left">
+          <span class="admin-badge-solid">ADMIN PRIVATE CONSOLE · VERIFIED</span>
+          <h2 id="admin-console-title">RallyPoint Admin Command &amp; Inbox</h2>
+        </div>
+        <div class="owner-header-right">
+          <button type="button" id="admin-reset-defaults-btn" class="btn-ghost-sm">Reset Defaults</button>
+          <button type="button" id="admin-console-close-btn" class="btn-dark-sm">Lock &amp; Close</button>
+        </div>
+      </div>
+
+      <div class="owner-tabs" role="tablist">
+        <button type="button" class="admin-tab active" data-atab="inbox">Owner Messages &amp; Requests <span id="admin-pending-badge" class="state-count"></span></button>
+        <button type="button" class="admin-tab" data-atab="editor">Apply Live Changes</button>
+        <button type="button" class="admin-tab" data-atab="signature">My Signature &amp; Security</button>
+      </div>
+
+      <div class="owner-panel-body">
+        <!-- Admin Tab 1: Private Inbox from Joseph (Owner) -->
+        <div class="admin-section" data-asection="inbox">
+          <div class="section-intro">
+            <h3>Private Requests from Joseph (Owner)</h3>
+            <p>Review incoming change requests, apply them directly to RallyPoint, copy specs for code updates, or send a private reply back to Joseph.</p>
+          </div>
+          <div id="admin-inbox-list" class="admin-dispatch-feed"></div>
+          <form id="admin-reply-form" class="dispatch-composer">
+            <input type="text" id="admin-reply-input" class="text-input" placeholder="Send a private reply to Joseph…" autocomplete="off" required>
+            <button type="submit" class="btn-gold-solid">Reply to Owner</button>
+          </form>
+        </div>
+
+        <!-- Admin Tab 2: Direct Live Changes (Actually Applied by Admin) -->
+        <div class="admin-section hidden" data-asection="editor">
+          <div class="section-intro">
+            <h3>Direct Admin Site Controls</h3>
+            <p>Changes made here apply directly to RallyPoint.</p>
+          </div>
+
+          <div class="admin-editor-stack">
+            <div class="card">
+              <h4 class="admin-subhead">Live Branding &amp; Announcement</h4>
+              <div class="form-grid">
+                <label class="field-group">
+                  <span>App Title</span>
+                  <input type="text" id="admin-brand-title" class="text-input" maxlength="28">
+                </label>
+                <label class="field-group">
+                  <span>Subtitle</span>
+                  <input type="text" id="admin-brand-subtitle" class="text-input" maxlength="60">
+                </label>
+                <label class="field-group full-span">
+                  <span>Briefing Banner (leave blank to hide)</span>
+                  <input type="text" id="admin-brand-announcement" class="text-input" placeholder="Global announcement banner…">
+                </label>
+                <div class="field-group full-span">
+                  <span>Gold Accent Theme</span>
+                  <div class="accent-swatches" id="admin-accent-swatches">
+                    <button type="button" class="swatch-btn" data-aaccent="classic" style="--sw:#C59B27">Classic Gold</button>
+                    <button type="button" class="swatch-btn" data-aaccent="brass" style="--sw:#A37B16">Tactical Brass</button>
+                    <button type="button" class="swatch-btn" data-aaccent="champagne" style="--sw:#B88928">Warm Gold</button>
+                    <button type="button" class="swatch-btn" data-aaccent="bronze" style="--sw:#946B2D">Command Bronze</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h4 class="admin-subhead">Live Navigation Order</h4>
+              <ul id="admin-nav-order-list" class="nav-order-list"></ul>
+            </div>
+
+            <div class="card">
+              <h4 class="admin-subhead">Emergency Shutdown Control</h4>
+              <div class="shutdown-control-head" style="margin-bottom:10px;">
+                <p style="margin:0;font-size:0.82rem;color:var(--ink-secondary);">Toggle RallyPoint between live online mode and Standby Lockdown.</p>
+                <span id="admin-shutdown-pill" class="state-pill-online">ONLINE</span>
+              </div>
+              <button type="button" id="admin-toggle-shutdown-btn" class="btn-danger-solid">Engage Emergency Shutdown</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Admin Tab 3: Registered Signature & Mechanical Unlock Info -->
+        <div class="admin-section hidden" data-asection="signature">
+          <div class="card">
+            <h4 class="admin-subhead">Registered Admin Signature</h4>
+            <p style="margin:0 0 12px;font-size:0.84rem;color:var(--ink-secondary);">Your handwritten signature is required alongside passcode <code style="font-family:var(--font-mono);font-weight:700;">1305</code> and the Admin Scan to unlock this console.</p>
+            <div class="saved-sig-preview-box">
+              <img id="saved-sig-img" alt="Saved Admin Signature" class="saved-sig-img">
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px;">
+              <button type="button" id="reregister-sig-btn" class="btn-gold-solid">Update / Re-Register Signature</button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:12px;">
+            <h4 class="admin-subhead">Secret Mechanical Unlock Sequence</h4>
+            <p style="margin:0;font-size:0.84rem;color:var(--ink-secondary);">Tap in order from any screen: <strong>Top-Left Corner → Top-Right Corner → Bottom-Left Corner → Bottom-Right Corner → Middle</strong>, then enter <strong>1305</strong> → Admin Scan → Signature.</p>
           </div>
         </div>
       </div>
@@ -453,10 +679,10 @@
         </svg>
       </button>
       <div class="install-head">
-        <img src="./apple-touch-icon.png" alt="LINKUP App Icon" class="install-preview-icon" width="64" height="64">
+        <img src="./apple-touch-icon.png" alt="RallyPoint App Icon" class="install-preview-icon" width="64" height="64">
         <div>
           <p class="vault-kicker">IPHONE SAFARI PWA</p>
-          <h2 id="install-modal-title">Install LINKUP on iPhone</h2>
+          <h2 id="install-modal-title">Install RallyPoint on iPhone</h2>
         </div>
       </div>
       <ol class="install-steps">
@@ -470,7 +696,7 @@
         </li>
         <li>
           <span class="step-num">3</span>
-          <div>Tap <strong>Add</strong> in the top-right corner to launch LINKUP full-screen with the gold tactical icon.</div>
+          <div>Tap <strong>Add</strong> in the top-right corner to launch RallyPoint full-screen with the gold tactical icon.</div>
         </li>
       </ol>
       <button type="button" id="install-done-btn" class="btn-gold-solid full-width">Got It</button>
