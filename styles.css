@@ -2731,3 +2731,8 @@ button {
   from { transform: scale(0.4); opacity: 0.8; }
   to { transform: scale(2.2); opacity: 0; }
 }
+
+.sig-pad-wrap.shake {
+  animation: shakeX 0.36s ease;
+  border-color: var(--red-500);
+}

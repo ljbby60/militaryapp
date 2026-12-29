@@ -1925,35 +1925,222 @@
     document.getElementById('sig-error-msg').textContent = '';
   }
 
-  function computeSignatureProfile() {
-    let totalLength = 0;
-    let pointCount = 0;
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-
-    for (const stroke of sigPad.strokes) {
-      for (let i = 0; i < stroke.length; i++) {
-        const p = stroke[i];
-        pointCount += 1;
-        if (p.x < minX) minX = p.x;
-        if (p.x > maxX) maxX = p.x;
-        if (p.y < minY) minY = p.y;
-        if (p.y > maxY) maxY = p.y;
-        if (i > 0) {
-          const prev = stroke[i - 1];
-          totalLength += Math.hypot(p.x - prev.x, p.y - prev.y);
+  function resampleStrokes(strokes, step = 2.5) {
+    const pts = [];
+    for (const stroke of strokes) {
+      if (!stroke || stroke.length === 0) continue;
+      const out = [stroke[0]];
+      let carry = 0;
+      for (let i = 1; i < stroke.length; i++) {
+        let p0 = stroke[i - 1];
+        const p1 = stroke[i];
+        let d = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        if (d < 0.001) continue;
+        let dist = carry + d;
+        while (dist >= step) {
+          const t = (step - carry) / d;
+          const np = { x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t };
+          out.push(np);
+          p0 = np;
+          d = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          carry = 0;
+          dist = d;
         }
+        carry = d;
+      }
+      if (out.length === 1 && stroke.length > 1) out.push(stroke[stroke.length - 1]);
+      for (const p of out) pts.push(p);
+    }
+    return pts;
+  }
+
+  function buildBlurredSignatureGrid(pts, cols = 24, rows = 16) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const w = Math.max(1, maxX - minX);
+    const h = Math.max(1, maxY - minY);
+    const raw = new Float32Array(cols * rows);
+    for (const p of pts) {
+      const cx = Math.min(cols - 1, Math.max(0, Math.floor(((p.x - minX) / w) * cols)));
+      const cy = Math.min(rows - 1, Math.max(0, Math.floor(((p.y - minY) / h) * rows)));
+      raw[cy * cols + cx] = 1;
+    }
+    const blurred = new Float32Array(cols * rows);
+    const weights = [
+      [0.25, 0.5, 0.25],
+      [0.5,  1.0, 0.5],
+      [0.25, 0.5, 0.25]
+    ];
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const ny = y + dy;
+            const nx = x + dx;
+            if (ny >= 0 && ny < rows && nx >= 0 && nx < cols) {
+              sum += raw[ny * cols + nx] * weights[dy + 1][dx + 1];
+            }
+          }
+        }
+        blurred[y * cols + x] = Math.min(1, sum);
+      }
+    }
+    let rawFilled = 0;
+    for (let i = 0; i < raw.length; i++) if (raw[i] > 0) rawFilled++;
+    return {
+      grid: Array.from(blurred, (v) => Number(v.toFixed(3))),
+      fillRatio: rawFilled / raw.length
+    };
+  }
+
+  function signatureGridSimilarity(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return 0;
+    let dot = 0, na = 0, nb = 0;
+    for (let i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      na += a[i] * a[i];
+      nb += b[i] * b[i];
+    }
+    if (na === 0 || nb === 0) return 0;
+    return dot / (Math.sqrt(na) * Math.sqrt(nb));
+  }
+
+  function checkLBSplit(normPts, splitX) {
+    const leftRaw = normPts.filter((p) => p.x < splitX);
+    const rightRaw = normPts.filter((p) => p.x >= splitX);
+    if (leftRaw.length < 10 || rightRaw.length < 18) return false;
+    const frac = (arr, fn) => arr.filter(fn).length / arr.length;
+
+    // Normalize left letter (must strictly match "L")
+    let lx0 = Infinity, lx1 = -Infinity, ly0 = Infinity, ly1 = -Infinity;
+    for (const p of leftRaw) {
+      if (p.x < lx0) lx0 = p.x;
+      if (p.x > lx1) lx1 = p.x;
+      if (p.y < ly0) ly0 = p.y;
+      if (p.y > ly1) ly1 = p.y;
+    }
+    const lw = lx1 - lx0;
+    const lh = ly1 - ly0;
+    if (lw < 0.14 || lh < 0.42) return false;
+    const L = leftRaw.map((p) => ({ x: (p.x - lx0) / lw, y: (p.y - ly0) / lh }));
+
+    const lTopLeft = frac(L, (p) => p.x <= 0.45 && p.y <= 0.36);
+    const lMidLeft = frac(L, (p) => p.x <= 0.45 && p.y > 0.30 && p.y < 0.72);
+    const lBotLeft = frac(L, (p) => p.x <= 0.45 && p.y >= 0.64);
+    const lBotFoot = frac(L, (p) => p.x >= 0.45 && p.y >= 0.65);
+    const lTopRight = frac(L, (p) => p.x >= 0.45 && p.y <= 0.58);
+    const lTopBar = frac(L, (p) => p.x >= 0.38 && p.y <= 0.25);
+    const lCoreLShape = frac(L, (p) => p.x <= 0.46 || p.y >= 0.64);
+
+    const isL =
+      lTopLeft >= 0.05 &&
+      lMidLeft >= 0.06 &&
+      lBotLeft >= 0.04 &&
+      lBotFoot >= 0.12 &&
+      lTopRight <= 0.07 &&
+      lTopBar <= 0.05 &&
+      lCoreLShape >= 0.82;
+    if (!isL) return false;
+
+    // Normalize right letter (must strictly match "B")
+    let rx0 = Infinity, rx1 = -Infinity, ry0 = Infinity, ry1 = -Infinity;
+    for (const p of rightRaw) {
+      if (p.x < rx0) rx0 = p.x;
+      if (p.x > rx1) rx1 = p.x;
+      if (p.y < ry0) ry0 = p.y;
+      if (p.y > ry1) ry1 = p.y;
+    }
+    const rw = rx1 - rx0;
+    const rh = ry1 - ry0;
+    if (rw < 0.18 || rh < 0.45) return false;
+    const B = rightRaw.map((p) => ({ x: (p.x - rx0) / rw, y: (p.y - ry0) / rh }));
+
+    const bSpineTop = frac(B, (p) => p.x <= 0.38 && p.y <= 0.36);
+    const bSpineMid = frac(B, (p) => p.x <= 0.38 && p.y > 0.32 && p.y < 0.68);
+    const bSpineBot = frac(B, (p) => p.x <= 0.38 && p.y >= 0.64);
+    const bLeftEdgeTop = frac(B, (p) => p.x <= 0.22 && p.y <= 0.36);
+    const bLeftEdgeMid = frac(B, (p) => p.x <= 0.22 && p.y > 0.30 && p.y < 0.70);
+    const bLeftEdgeBot = frac(B, (p) => p.x <= 0.22 && p.y >= 0.64);
+    const bTopArch = frac(B, (p) => p.x >= 0.24 && p.x <= 0.80 && p.y <= 0.26);
+    const bMidBar = frac(B, (p) => p.x >= 0.22 && p.x <= 0.80 && p.y >= 0.34 && p.y <= 0.66);
+    const bBotArch = frac(B, (p) => p.x >= 0.24 && p.x <= 0.80 && p.y >= 0.74);
+    const bUpperRightWall = frac(B, (p) => p.x >= 0.62 && p.y >= 0.12 && p.y <= 0.48);
+    const bLowerRightWall = frac(B, (p) => p.x >= 0.62 && p.y >= 0.52 && p.y <= 0.88);
+
+    const isB =
+      bSpineTop >= 0.04 &&
+      bSpineMid >= 0.04 &&
+      bSpineBot >= 0.04 &&
+      bLeftEdgeTop >= 0.02 &&
+      bLeftEdgeMid >= 0.02 &&
+      bLeftEdgeBot >= 0.02 &&
+      bTopArch >= 0.05 &&
+      bMidBar >= 0.06 &&
+      bBotArch >= 0.05 &&
+      bUpperRightWall >= 0.05 &&
+      bLowerRightWall >= 0.05;
+
+    return isB;
+  }
+
+  function analyzeAdminLBSignature(strokes) {
+    const pts = resampleStrokes(strokes, 2.5);
+    if (pts.length < 28) {
+      return { valid: false, reason: 'Signature is too short. Please draw your full signature.' };
+    }
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const width = maxX - minX;
+    const height = maxY - minY;
+    if (width < 40 || height < 25) {
+      return { valid: false, reason: 'Signature is too small. Please sign clearly inside the box.' };
+    }
+
+    const aspectRatio = width / height;
+    if (aspectRatio < 0.55 || aspectRatio > 4.5) {
+      return { valid: false, reason: 'Signature rejected — does not match authorized Admin signature.' };
+    }
+
+    const { grid, fillRatio } = buildBlurredSignatureGrid(pts);
+    if (fillRatio > 0.60) {
+      return { valid: false, reason: 'Signature rejected — unrecognized pattern.' };
+    }
+
+    const normPts = pts.map((p) => ({ x: (p.x - minX) / width, y: (p.y - minY) / height }));
+    let matchedLB = false;
+    for (let s = 0.28; s <= 0.66; s += 0.02) {
+      if (checkLBSplit(normPts, s)) {
+        matchedLB = true;
+        break;
       }
     }
 
-    const width = Math.max(1, maxX - minX);
-    const height = Math.max(1, maxY - minY);
+    if (!matchedLB) {
+      return { valid: false, reason: 'Signature rejected — does not match authorized Admin signature.' };
+    }
+
     return {
-      strokeCount: sigPad.strokes.length,
-      pointCount,
-      totalLength: Math.round(totalLength),
-      width: Math.round(width),
-      height: Math.round(height),
-      aspectRatio: Number((width / height).toFixed(2))
+      valid: true,
+      profile: {
+        strokeCount: strokes.length,
+        pointCount: pts.length,
+        width: Math.round(width),
+        height: Math.round(height),
+        aspectRatio: Number(aspectRatio.toFixed(2)),
+        grid
+      }
     };
   }
 
@@ -1969,7 +2156,7 @@
     if (isSetupMode) {
       kicker.textContent = 'FIRST-TIME ADMIN SIGNATURE SETUP';
       title.textContent = 'Set Your Admin Signature';
-      sub.textContent = 'Sign inside the pad below. This signature will be required to unlock the Admin Private Console.';
+      sub.textContent = 'Sign your L B Admin signature inside the pad below. Only your L B signature will unlock the Admin Console.';
       submitBtn.textContent = 'Save & Set Admin Signature';
     } else {
       kicker.textContent = 'ADMIN BIOMETRIC · STEP 2 OF 2';
@@ -1980,33 +2167,50 @@
 
     submitBtn.onclick = () => {
       const errEl = document.getElementById('sig-error-msg');
-      const profile = computeSignatureProfile();
+      const analysis = analyzeAdminLBSignature(sigPad.strokes);
 
-      if (profile.strokeCount === 0 || profile.totalLength < 45) {
-        errEl.textContent = 'Please draw your full signature inside the box.';
+      if (!analysis.valid) {
+        errEl.textContent = isSetupMode
+          ? 'Signature rejected — please sign a clear L and B to register your Admin signature.'
+          : analysis.reason;
+        const padWrap = document.querySelector('.sig-pad-wrap');
+        if (padWrap) {
+          padWrap.classList.remove('shake');
+          void padWrap.offsetWidth;
+          padWrap.classList.add('shake');
+        }
         return;
       }
 
       if (isSetupMode) {
         state.adminAuth.signatureDataUrl = sigPad.canvas.toDataURL('image/png');
-        state.adminAuth.signatureProfile = profile;
+        state.adminAuth.signatureProfile = analysis.profile;
         saveState();
-        showToast('Admin signature saved!');
+        showToast('Admin L B signature registered!');
         closeAdminVault();
         openAdminConsole();
         return;
       }
 
-      // Verify drawn signature against saved signature geometry (human-friendly tolerance)
+      // Verify BOTH strict L+B structure (passed above) AND personal template match against saved signature
       const saved = state.adminAuth.signatureProfile;
-      if (saved) {
-        const lenRatio = profile.totalLength / Math.max(1, saved.totalLength);
-        const widthRatio = profile.width / Math.max(1, saved.width);
-        const matches = lenRatio >= 0.35 && lenRatio <= 2.8 && widthRatio >= 0.35 && widthRatio <= 2.8;
-        if (!matches) {
-          errEl.textContent = 'Signature does not match registered Admin signature. Try again.';
+      if (saved && Array.isArray(saved.grid)) {
+        const sim = signatureGridSimilarity(analysis.profile.grid, saved.grid);
+        if (sim < 0.50) {
+          errEl.textContent = 'Signature rejected — does not match your registered Admin signature.';
+          const padWrap = document.querySelector('.sig-pad-wrap');
+          if (padWrap) {
+            padWrap.classList.remove('shake');
+            void padWrap.offsetWidth;
+            padWrap.classList.add('shake');
+          }
           return;
         }
+      } else {
+        // Upgrade older saved signature profile seamlessly once verified as L+B
+        state.adminAuth.signatureDataUrl = sigPad.canvas.toDataURL('image/png');
+        state.adminAuth.signatureProfile = analysis.profile;
+        saveState();
       }
 
       showToast('Admin signature verified.');
